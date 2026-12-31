@@ -18,7 +18,10 @@ const (
 	defaultTokenURL   = "https://auth.subimage.io/oauth2/token"
 	defaultMaxRetries = 3
 	// Verifying a credential calls its provider while the request waits.
-	defaultTimeout = 2 * time.Minute
+	longestSilence = 2 * time.Minute
+	// Subimage compresses a response while it makes it, so a slow export can pause for
+	// longer than it takes to make its next part.
+	longestPause = 10 * time.Minute
 )
 
 // NewClient returns a client. It needs [WithEndpoint] and [WithClientCredentials], and
@@ -27,7 +30,7 @@ func NewClient(options ...ClientOption) (*Client, error) {
 	settings := clientSettings{
 		tokenURL:    defaultTokenURL,
 		maxRetries:  defaultMaxRetries,
-		http:        &http.Client{Timeout: defaultTimeout},
+		http:        &http.Client{Transport: patient{}},
 		deprecation: logDeprecations(),
 	}
 	for _, option := range options {

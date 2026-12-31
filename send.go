@@ -228,7 +228,11 @@ func (s *sender) send(ctx context.Context, op operation, header http.Header, bod
 	}
 	// Half of a refusal still has a status and a Retry-After.
 	if err != nil && accepted {
-		return nil, op.failedAfterSending(&url.Error{Op: "Read", URL: s.endpoint + op.template, Err: err})
+		failure := &url.Error{Op: "Read", URL: s.endpoint + op.template, Err: err}
+		if op.reads() && failure.Timeout() {
+			return nil, tooSlow{failure}
+		}
+		return nil, op.failedAfterSending(failure)
 	}
 	if len(content) > longestBody {
 		return nil, op.failedAfterSending(errors.New("subimage: the response is too long. Check that the endpoint is your tenant's address"))
@@ -248,6 +252,12 @@ func (s *sender) send(ctx context.Context, op operation, header http.Header, bod
 	}
 	return nil, refusal
 }
+
+// tooSlow is the error of a read whose response began and then took too long. Such a
+// response can be a large one, and the next try would start it again from the beginning.
+type tooSlow struct{ error }
+
+func (e tooSlow) Unwrap() error { return e.error }
 
 // canRead leaves out the web page of a proxy that answers 200.
 func (o operation) canRead(mediaType string, body []byte) bool {
@@ -314,6 +324,9 @@ func isTemporaryStatus(status int) bool {
 // fails at once.
 func isTemporary(err error) bool {
 	if _, ok := errors.AsType[*url.Error](err); !ok {
+		return false
+	}
+	if _, ok := errors.AsType[tooSlow](err); ok {
 		return false
 	}
 	if dns, ok := errors.AsType[*net.DNSError](err); ok && dns.IsNotFound {
