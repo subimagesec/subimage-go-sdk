@@ -65,6 +65,10 @@ func TestDeprecationHandler(t *testing.T) {
 		"current operation": {answer(200, `{}`), nil},
 		"every success":     {deprecated(answer, 200, `{}`), []subimage.Deprecation{notice, notice}},
 		"every refusal":     {deprecated(refuse, 404, "not_found"), []subimage.Deprecation{notice, notice}},
+		"replacement with a host": {
+			answer(200, `{}`, "Deprecation", "@1798761600", "Link", `<https://example.subimage.io/api/new/1?name=private>; rel="successor-version"`),
+			slices.Repeat([]subimage.Deprecation{{Operation: "GET /api/things/1", Replacement: "/api/new/1"}}, 2),
+		},
 		"notice without a date": {
 			answer(200, `{}`, "Deprecation", "@1798761600"),
 			[]subimage.Deprecation{{Operation: "GET /api/things/1"}, {Operation: "GET /api/things/1"}},

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strings"
 	"sync"
@@ -46,7 +47,9 @@ func readDeprecation(operation string, header http.Header) (Deprecation, bool) {
 	notice.Sunset, _ = http.ParseTime(header.Get("Sunset"))
 	if link := successor.FindStringSubmatch(strings.Join(header.Values("Link"), ", ")); link != nil {
 		// The query repeats what the caller asked for, which doesn't belong in a log.
-		notice.Replacement, _, _ = strings.Cut(link[1], "?")
+		if target, err := url.Parse(link[1]); err == nil {
+			notice.Replacement = target.EscapedPath()
+		}
 	}
 	return notice, true
 }

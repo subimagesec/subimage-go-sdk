@@ -215,7 +215,7 @@ func (o operation) canRead(mediaType string, body []byte) bool {
 	case "":
 		return mediaType == "application/json"
 	case "*/*":
-		return len(body) == 0 || mediaType == "text/plain" || mediaType == "application/json" || strings.HasSuffix(mediaType, "+json")
+		return len(body) == 0 || mediaType != "text/html"
 	}
 	return mediaType == o.accept
 }

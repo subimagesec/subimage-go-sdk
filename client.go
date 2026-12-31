@@ -42,7 +42,7 @@ func NewClient(options ...ClientOption) (*Client, error) {
 	if settings.endpoint == "" {
 		return nil, errors.New("subimage: the endpoint is missing. Set WithEndpoint, or SUBIMAGE_ENDPOINT for NewClientFromEnv")
 	}
-	endpoint, err := parseAddress(settings.endpoint)
+	endpoint, err := parseAddress(strings.TrimRight(settings.endpoint, "/"))
 	if err != nil {
 		return nil, fmt.Errorf("subimage: the endpoint %w", err)
 	}
@@ -120,7 +120,7 @@ func (c *Client) Do(ctx context.Context, method, path string, body, result any, 
 }
 
 func parseAddress(raw string) (*url.URL, error) {
-	address, err := url.Parse(strings.TrimRight(raw, "/"))
+	address, err := url.Parse(raw)
 	// The value itself stays out of the message, because it can hold a password.
 	if err != nil || address.Host == "" || address.User != nil || strings.ContainsAny(raw, "?#") {
 		return nil, errors.New("isn't a valid address. Use a form such as https://example.subimage.io")

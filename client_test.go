@@ -361,13 +361,29 @@ func TestResultThatCannotBeFilled(t *testing.T) {
 }
 
 func TestTextResultIsTheWholeResponse(t *testing.T) {
+	for mediaType, want := range map[string]string{"application/json": `{"id": 1}`, "text/csv": "id\n1\n"} {
+		t.Run(mediaType, func(t *testing.T) {
+			inTime(t, func(t *testing.T) {
+				var text string
+
+				err := newTenant(t, answer(200, want, "Content-Type", mediaType)).client(t).Do(t.Context(), "GET", "/api/things/1", nil, &text)
+
+				if err != nil || text != want {
+					t.Errorf("text = %q, %v, want %q", text, err, want)
+				}
+			})
+		})
+	}
+}
+
+func TestTokenURLStaysAsItIs(t *testing.T) {
 	inTime(t, func(t *testing.T) {
-		var text string
+		tenant := newTenant(t, answer(200, `{}`))
 
-		err := newTenant(t, answer(200, `{"id": 1}`)).client(t).Do(t.Context(), "GET", "/api/things/1", nil, &text)
+		_ = get(t.Context(), tenant.client(t, subimage.WithTokenURL("http://localhost/token/")))
 
-		if err != nil || text != `{"id": 1}` {
-			t.Errorf("text = %s, %v, want the JSON as it is", text, err)
+		if first := tenant.received()[0].path; first != "/token/" {
+			t.Errorf("signed in at %s, want /token/", first)
 		}
 	})
 }
