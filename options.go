@@ -58,8 +58,10 @@ func WithTokenURL(address string) ClientOption {
 }
 
 // WithHTTPClient sets the HTTP client, for example to use a proxy or another timeout.
-// The timeout is for each try. Without this option, it's 2 minutes. The SDK never
-// follows a redirect, whatever the client's CheckRedirect says.
+// Without this option, a try fails when no response begins for 2 minutes, or when one
+// pauses for 10 minutes. A response that keeps arriving can take as long as it needs. The
+// Timeout of your own client is for each whole try, so [FindingsService.Export] can need a
+// long one. The SDK never follows a redirect, whatever the client's CheckRedirect says.
 func WithHTTPClient(client *http.Client) ClientOption {
 	return clientOption(func(s *clientSettings) { s.http = client })
 }
