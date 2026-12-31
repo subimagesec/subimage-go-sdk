@@ -2242,10 +2242,11 @@ func (s *IssuesService) Get(ctx context.Context, issueID string, options ...Requ
 	}, nil, options)
 }
 
-// Dispatch: Manually dispatch an Issue to one of its configured routes.
+// Dispatch: Send an issue to one of its configured routes now.
 //
-// Bypasses the triage queue and delivers synchronously. Honors the route's destination
-// feature flag and records the external reference on the Issue.
+// The request skips the triage queue and returns after the delivery. If the destination
+// returns a ticket or a message, Subimage records it on the issue. An email or a
+// webhook has none. The route and its destination must be enabled.
 //
 // Required role: operator
 func (s *IssuesService) Dispatch(ctx context.Context, issueID string, params *IssueDispatchParams, options ...RequestOption) (*IssueDispatch, error) {
@@ -3545,11 +3546,11 @@ type SearchFindParams struct {
 	Limit int `query:"limit"`
 }
 
-// Find: Unified full-text search across every indexed entity the caller can read.
+// Find: Search the text of every kind of entity that the caller can read.
 //
-// Returns a flat list of typed results discriminated by `type`. Entity indexes that are
-// unavailable (non-Valkey cache, not yet backfilled) are skipped rather than failing
-// the whole search.
+// Returns one flat list. The `type` of each result says what kind of entity it is. If
+// search isn't available for a kind of entity, the results leave that kind out and the
+// request still succeeds.
 //
 // Required role: viewer
 func (s *SearchService) Find(ctx context.Context, query string, params *SearchFindParams, options ...RequestOption) (*SearchResults, error) {

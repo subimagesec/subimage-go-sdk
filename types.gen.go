@@ -199,11 +199,7 @@ type AffectedContainer struct {
 	// Parent image that the package comes from. Set only when you list the containers of a
 	// package.
 	ParentImage *string `json:"parent_image"`
-	// Display label preserving acronym casing (e.g. "AKS Custom Container").
-	//
-	// Derived from the original Camel label observed on the workload leaf at snapshot fetch
-	// time. Preferred over re-deriving from the snake-case `resource_type`, which collapses
-	// acronym casing.
+	// Name of the platform to show to people, such as "AKS Custom Container".
 	PlatformLabel *string `json:"platform_label"`
 	// Number of pods that this row stands for. Null when the row is one container.
 	PodCount *int `json:"pod_count"`
@@ -1351,9 +1347,8 @@ type CredentialType struct {
 	// Whether this deployment can hold one. GKE workload identity needs a deployment that
 	// runs on GKE.
 	Available bool `json:"available"`
-	// Markdown from `app/configurations/setup/<type id>.md`: what this credential must be
-	// and how it works. Null when that file does not exist. The credential form shows it
-	// beside the fields.
+	// Setup guide in Markdown: what this credential must be and how it works. Null when the
+	// type has no guide.
 	Setup *string `json:"setup"`
 }
 
@@ -3465,7 +3460,7 @@ type IssueListCounts struct {
 	SnoozedCount int `json:"snoozed_count"`
 }
 
-// IssueMetadata: The client-visible half of `IssueMetadata`.
+// IssueMetadata: Summary of an issue's vulnerabilities and findings.
 type IssueMetadata struct {
 	// Number of affected resources. Null when unknown. For attack paths, the number in the
 	// largest path.
@@ -5746,7 +5741,7 @@ const (
 	SortOrderDesc SortOrder = "desc"
 )
 
-// SuggestedOwner: One rule-engine-derived owner candidate for an Issue.
+// SuggestedOwner: An owner that Subimage suggests for an issue, and why.
 type SuggestedOwner struct {
 	// ID of the user or the team.
 	ID string `json:"id"`
@@ -5769,9 +5764,9 @@ type SuggestedOwner struct {
 	ViaAncestorLabel *string `json:"via_ancestor_label"`
 }
 
-// SuggestedOwners: Auto-derived ownership for an Issue, written at creation by the
-// assignee agent. A candidate is removed when its ownership rule is retired. Kept
-// alongside operator `owners` (never overwrites them).
+// SuggestedOwners: Owners that Subimage suggests when it creates an issue. Suggestions
+// never change the issue's `owners`. When an ownership rule is retired, the candidates
+// that came from it are removed.
 type SuggestedOwners struct {
 	// Suggested owners, best first. At most 25.
 	Candidates []SuggestedOwner `json:"candidates"`
@@ -5992,7 +5987,8 @@ const (
 	VulnerabilitySortByExploitMaturity  VulnerabilitySortBy = "exploit_maturity"
 )
 
-// VulnerabilitySummary: Lightweight CVE representation for list views.
+// VulnerabilitySummary: One CVE in a list. A CVE that affects several services appears
+// once.
 type VulnerabilitySummary struct {
 	// Severity: CRITICAL, HIGH, MEDIUM, LOW, or UNKNOWN.
 	Severity string `json:"severity"`
