@@ -41,6 +41,12 @@ The services and types are generated. Don't edit a file whose name ends with `.g
 
 A workflow runs `make check-spec` each week, and fails if the API has changed.
 
+## Change a public name
+
+To see what your change breaks for programs that use the latest release, run `make check-compatible`. If a break is worth it, keep the old name for one more minor version, marked as deprecated, and describe the break and its fix in the pull request.
+
+The examples in `example_test.go` appear in the documentation of the package. Add one for a call that needs more than its signature to understand.
+
 ## Open a pull request
 
 Before you open a pull request, run `make check`.

@@ -1,7 +1,7 @@
 GO ?= go
 GITLEAKS_VERSION ?= v8.30.1
 
-.PHONY: build check check-spec fmt generate lint secrets test tidy update-spec
+.PHONY: build check check-compatible check-spec fmt generate lint secrets test tidy update-spec
 
 build:
 	$(GO) build ./...
@@ -25,6 +25,10 @@ update-spec:
 # Fails if the API has changed since the last "make update-spec".
 check-spec:
 	$(GO) run ./internal/tools/updatespec -check
+
+# Lists what breaks programs that use the latest release.
+check-compatible:
+	@bash internal/tools/check-compatible.sh
 
 generate:
 	$(GO) run ./internal/tools/generate
