@@ -560,11 +560,12 @@ type ConfigurationRunGetLogParams struct {
 func (s *ConfigurationRunsService) GetLog(ctx context.Context, configurationID, runID string, params *ConfigurationRunGetLogParams, options ...RequestOption) (string, error) {
 	var result string
 	err := s.sender.do(ctx, operation{
-		method:   "GET",
-		template: "/api/configurations/{configuration_id}/runs/{run_id}/log",
-		ids:      []string{configurationID, runID},
-		params:   params,
-		accept:   "text/plain",
+		method:     "GET",
+		template:   "/api/configurations/{configuration_id}/runs/{run_id}/log",
+		ids:        []string{configurationID, runID},
+		params:     params,
+		accept:     "text/plain",
+		textErrors: []int{404, 500},
 	}, nil, &result, options)
 	return result, err
 }
@@ -1203,11 +1204,12 @@ type DerivedJobGetLogParams struct {
 func (s *DerivedJobsService) GetLog(ctx context.Context, jobID, waveID string, params *DerivedJobGetLogParams, options ...RequestOption) (string, error) {
 	var result string
 	err := s.sender.do(ctx, operation{
-		method:   "GET",
-		template: "/api/derived-jobs/{job_id}/runs/{wave_id}/log",
-		ids:      []string{jobID, waveID},
-		params:   params,
-		accept:   "text/plain",
+		method:     "GET",
+		template:   "/api/derived-jobs/{job_id}/runs/{wave_id}/log",
+		ids:        []string{jobID, waveID},
+		params:     params,
+		accept:     "text/plain",
+		textErrors: []int{404, 500},
 	}, nil, &result, options)
 	return result, err
 }

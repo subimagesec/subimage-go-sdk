@@ -31,7 +31,8 @@ var (
 type Error struct {
 	StatusCode int
 	// Code is the API's stable name for the error. It's empty when something other than
-	// the API answered, such as a proxy.
+	// the API answered, such as a proxy, and when the API has only a text, as for a log
+	// that doesn't exist.
 	Code    string
 	Message string
 	// Fields says which values in the request are wrong.
@@ -43,6 +44,8 @@ type Error struct {
 	Replacement string
 
 	retryAfter time.Duration
+	// isText marks an error that the API sends as plain text, which has no code.
+	isText bool
 }
 
 // FieldError says what is wrong with one value in a request.
@@ -72,7 +75,7 @@ func (e *Error) Error() string {
 func (e *Error) Is(target error) bool {
 	switch target {
 	case ErrNotFound:
-		return e.StatusCode == http.StatusNotFound && e.Code != ""
+		return e.StatusCode == http.StatusNotFound && (e.Code != "" || e.isText)
 	case ErrRevisionConflict:
 		return e.Code == "configuration_changed" || e.Code == "credential_changed"
 	case ErrRetired:
