@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"reflect"
 	"strings"
 	"testing"
@@ -548,6 +549,40 @@ func TestLogIsText(t *testing.T) {
 			t.Errorf("sent %q and accepted %q", got.query, got.header.Get("Accept"))
 		}
 	})
+}
+
+func TestLogThatIsNotThere(t *testing.T) {
+	const missing = "Log not found."
+	for name, test := range map[string]struct {
+		answer   http.HandlerFunc
+		message  string
+		notFound bool
+	}{
+		"the API says so":             {answer(404, missing+"\n", "Content-Type", "text/plain; charset=utf-8"), missing, true},
+		"the API can't read it":       {answer(500, "The log is unavailable.", "Content-Type", "text/plain"), "The log is unavailable.", false},
+		"the run isn't there":         {refuse(404, "configuration_not_found"), "No.", true},
+		"a proxy answers 404":         {webPage(404), "Check that it's your tenant's address", false},
+		"a proxy answers with a text": {answer(403, "Denied.", "Content-Type", "text/plain"), "Check that it's your tenant's address", false},
+		"nothing says why":            {answer(404, "", "Content-Type", "text/plain"), "Check that it's your tenant's address", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			inTime(t, func(t *testing.T) {
+				client := newTenant(t, test.answer).client(t)
+
+				_, ofRun := client.ConfigurationRuns.GetLog(t.Context(), "cfg-1", "run-1", nil)
+				_, ofJob := client.DerivedJobs.GetLog(t.Context(), "job-1", "wave-1", nil)
+
+				for _, err := range []error{ofRun, ofJob} {
+					if refusal, ok := errors.AsType[*subimage.Error](err); !ok || !strings.Contains(refusal.Message, test.message) {
+						t.Errorf("error = %v, want %q", err, test.message)
+					}
+					if got := errors.Is(err, subimage.ErrNotFound); got != test.notFound {
+						t.Errorf("%v is ErrNotFound: %t, want %t", err, got, test.notFound)
+					}
+				}
+			})
+		})
+	}
 }
 
 func TestFilters(t *testing.T) {
