@@ -2,10 +2,13 @@ package main
 
 import (
 	"fmt"
+	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 )
+
+// oneStatus leaves out a range, such as 4XX.
+var oneStatus = regexp.MustCompile(`^[1-5][0-9]{2}$`)
 
 // call is one method with what the specification says about its operation.
 type call struct {
@@ -139,7 +142,7 @@ func (g *generator) describe(m *method, o *operation) *call {
 	for _, status := range sortedKeys(o.Responses) {
 		if !strings.HasPrefix(status, "2") {
 			if _, ok := o.Responses[status].Content["text/plain"]; ok {
-				if _, err := strconv.Atoi(status); err != nil {
+				if !oneStatus.MatchString(status) {
 					g.fail("the generator doesn't support the response %s of %s, which is a text", status, m.operationID)
 				}
 				c.textErrors = append(c.textErrors, status)
