@@ -14,7 +14,8 @@ import (
 var (
 	// ErrNotFound means that the item doesn't exist. It doesn't match a 404 from
 	// something other than the API, such as a proxy, or from a tenant whose version of
-	// Subimage doesn't have the operation.
+	// Subimage doesn't have the operation. The exception is GetLog: the API answers with a
+	// text there, so a 404 with any text matches.
 	ErrNotFound = errors.New("subimage: not found")
 	// ErrRevisionConflict means that somebody changed the item after you read the
 	// revision that you expected. Read the item again.

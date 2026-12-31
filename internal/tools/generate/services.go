@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -138,6 +139,9 @@ func (g *generator) describe(m *method, o *operation) *call {
 	for _, status := range sortedKeys(o.Responses) {
 		if !strings.HasPrefix(status, "2") {
 			if _, ok := o.Responses[status].Content["text/plain"]; ok {
+				if _, err := strconv.Atoi(status); err != nil {
+					g.fail("the generator doesn't support the response %s of %s, which is a text", status, m.operationID)
+				}
 				c.textErrors = append(c.textErrors, status)
 			}
 			continue
