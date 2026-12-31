@@ -145,7 +145,8 @@ func (e *Error) readDetails(raw json.RawMessage, secrets []string) {
 			e.Fields = append(e.Fields, FieldError{Path: strings.Join(path, "."), Message: message})
 		}
 	}
-	e.Replacement, _ = details["replacement"].(string)
+	replacement, _ := details["replacement"].(string)
+	e.Replacement = redact(replacement, secrets)
 	for i, field := range e.Fields {
 		e.Fields[i] = FieldError{Path: redact(field.Path, secrets), Message: redact(field.Message, secrets)}
 	}
