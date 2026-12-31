@@ -21,11 +21,6 @@ const (
 	defaultTimeout = 2 * time.Minute
 )
 
-// Client calls one Subimage tenant.
-type Client struct {
-	sender *sender
-}
-
 // NewClient returns a client. It needs [WithEndpoint] and [WithClientCredentials], and
 // reads no environment variables. It sends nothing: the first call signs in.
 func NewClient(options ...ClientOption) (*Client, error) {
@@ -63,14 +58,14 @@ func NewClient(options ...ClientOption) (*Client, error) {
 	httpClient := *cmp.Or(settings.http, http.DefaultClient)
 	// A redirect would send the access token to an address that nobody configured.
 	httpClient.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	return &Client{sender: &sender{
+	return clientOf(&sender{
 		endpoint:    endpoint.String(),
 		http:        &httpClient,
 		tokens:      newTokens(&httpClient, tokenURL.String(), settings.clientID, settings.clientSecret),
 		userAgent:   strings.TrimSpace(settings.userAgent + " subimage-go/" + version()),
 		maxRetries:  settings.maxRetries,
 		deprecation: settings.deprecation,
-	}}, nil
+	}), nil
 }
 
 // NewClientFromEnv is [NewClient] with the settings from the following environment
@@ -99,7 +94,7 @@ func (c *Client) Endpoint() string { return c.sender.endpoint }
 // with a slash, and can have a query string. Do sends body as JSON unless it's nil, and
 // decodes the response into result unless that's nil. A result of type
 // *[encoding/json.RawMessage] or *string receives the response as it is. The body can hold
-// a [Secret] in a map, but not in a struct.
+// a [Secret] in a map or in a type of this package, but not in a struct of your own.
 //
 // Do repeats a POST or a PATCH after a lost connection only if you set
 // [WithIdempotencyKey]. Set it only if the operation supports it.

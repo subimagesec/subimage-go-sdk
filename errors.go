@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 )
@@ -20,6 +21,10 @@ var (
 	ErrRevisionConflict = errors.New("subimage: the item has changed")
 	// ErrRetired means that Subimage removed the operation. Upgrade the SDK.
 	ErrRetired = errors.New("subimage: the operation was removed")
+	// ErrSecretLost means that a create worked, but that its response was lost, and a
+	// repeated create doesn't return the secret. The call returns the item too. Make a new
+	// secret for it, or delete it.
+	ErrSecretLost = errors.New("subimage: the item was created, but its secret was lost. Make a new secret, or delete the item")
 )
 
 // Error is a refusal from the Subimage API.
@@ -88,8 +93,10 @@ func MayHaveApplied(err error) bool {
 	return ok
 }
 
-func newError(response *http.Response, body []byte) *Error {
-	refusal := &Error{StatusCode: response.StatusCode, retryAfter: parseRetryAfter(response.Header.Get("Retry-After"))}
+// newError reads a refusal. The API doesn't repeat the secrets of a request, but if it
+// does by mistake, they must not end up in a log.
+func newError(response *http.Response, body []byte, secrets []string) *Error {
+	retryAfter := parseRetryAfter(response.Header.Get("Retry-After"))
 	var envelope struct {
 		Success *bool           `json:"success"`
 		Error   string          `json:"error"`
@@ -98,20 +105,26 @@ func newError(response *http.Response, body []byte) *Error {
 	}
 	// Gateways answer in JSON too. Only the API says "success": false.
 	if err := json.Unmarshal(body, &envelope); err != nil || envelope.Error == "" || envelope.Success == nil || *envelope.Success {
-		refusal.Message = "The endpoint didn't answer as the Subimage API does. Check that it's your tenant's address"
-		if response.StatusCode == http.StatusNotFound {
-			refusal.Message += ". If it is, your tenant needs a newer version of Subimage"
-		}
+		refusal := notFromTheAPI(response.StatusCode)
+		refusal.retryAfter = retryAfter
 		return refusal
 	}
-	refusal.Code, refusal.Message = envelope.Error, envelope.Message
-	refusal.readDetails(envelope.Details)
+	refusal := &Error{StatusCode: response.StatusCode, Code: envelope.Error, Message: redact(envelope.Message, secrets), retryAfter: retryAfter}
+	refusal.readDetails(envelope.Details, secrets)
 	return refusal
 }
 
-func (e *Error) readDetails(raw json.RawMessage) {
+func notFromTheAPI(status int) *Error {
+	message := "The endpoint didn't answer as the Subimage API does. Check that it's your tenant's address"
+	if status == http.StatusNotFound || status < 300 {
+		message += ". If it is, your tenant needs a newer version of Subimage"
+	}
+	return &Error{StatusCode: status, Message: message}
+}
+
+func (e *Error) readDetails(raw json.RawMessage, secrets []string) {
 	var details map[string]any
-	if json.Unmarshal(raw, &details) != nil || details == nil {
+	if unmarshal(raw, &details) != nil || details == nil {
 		return
 	}
 	for _, key := range []string{"errors", "validation_errors"} {
@@ -132,6 +145,40 @@ func (e *Error) readDetails(raw json.RawMessage) {
 			e.Fields = append(e.Fields, FieldError{Path: strings.Join(path, "."), Message: message})
 		}
 	}
-	e.Replacement, _ = details["replacement"].(string)
-	e.Details, _ = json.Marshal(details)
+	replacement, _ := details["replacement"].(string)
+	e.Replacement = redact(replacement, secrets)
+	for i, field := range e.Fields {
+		e.Fields[i] = FieldError{Path: redact(field.Path, secrets), Message: redact(field.Message, secrets)}
+	}
+	e.Details, _ = json.Marshal(redactAll(details, secrets))
+}
+
+func redact(text string, secrets []string) string {
+	// One secret can be a part of another.
+	slices.SortFunc(secrets, func(a, b string) int { return len(b) - len(a) })
+	for _, secret := range secrets {
+		if secret != "" {
+			text = strings.ReplaceAll(text, secret, redacted)
+		}
+	}
+	return text
+}
+
+// redactAll is redact for each text in a JSON value.
+func redactAll(value any, secrets []string) any {
+	switch value := value.(type) {
+	case string:
+		return redact(value, secrets)
+	case []any:
+		for i := range value {
+			value[i] = redactAll(value[i], secrets)
+		}
+	case map[string]any:
+		safe := make(map[string]any, len(value))
+		for key, item := range value {
+			safe[redact(key, secrets)] = redactAll(item, secrets)
+		}
+		return safe
+	}
+	return value
 }

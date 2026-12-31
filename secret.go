@@ -16,6 +16,15 @@ type Secret struct {
 	value *string
 }
 
+// CredentialSecret is the secret of a credential, as a [Secret] or as [SecretFields].
+type CredentialSecret interface{ isCredentialSecret() }
+
+// SecretFields is a secret with more than one part, such as a user name and a password.
+type SecretFields map[string]Secret
+
+func (Secret) isCredentialSecret()       {}
+func (SecretFields) isCredentialSecret() {}
+
 // NewSecret returns a secret with the value.
 func NewSecret(value string) Secret {
 	return Secret{value: &value}

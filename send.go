@@ -36,13 +36,29 @@ type operation struct {
 	method string
 	// template is the path before the IDs are filled in. Deprecations name it.
 	template string
-	path     string
+	// path is the address of the call, if the caller gave a whole one.
+	path string
+	// ids fill in the template in its order.
+	ids []string
+	// query has the parameters that are required, and params points to a struct that has
+	// the others.
+	query  map[string]string
+	params any
 	// accept is the media type of the answer, if it isn't JSON.
 	accept string
+	// isAnswer tells the answer of the API from other JSON, such as {"status": "ok"},
+	// which would look like an item with empty fields. The result has the answer by then.
+	isAnswer func(body []byte) bool
+	// answerText is a text that is always in the answer: the ID of an item, or a message.
+	answerText string
 	// onlyReads marks a POST that changes nothing, so it's safe to repeat.
 	onlyReads bool
 	// takesScope and takesKey say which headers the operation supports.
 	takesScope, takesKey bool
+	// mayBeEmpty is for an operation whose answer has no field that is always there.
+	mayBeEmpty bool
+	// secrets are the ones in the body.
+	secrets []string
 	// leavesKeyUnset stops the SDK from making a key when the caller gives none.
 	leavesKeyUnset bool
 }
@@ -67,12 +83,15 @@ func (s *sender) do(ctx context.Context, op operation, body, result any, options
 	if err != nil {
 		return err
 	}
+	if op.path, err = op.target(); err != nil {
+		return err
+	}
 	if target := reflect.ValueOf(result); result != nil && (target.Kind() != reflect.Pointer || target.IsNil()) {
 		return errors.New("subimage: the result must be a pointer to a value")
 	}
 	var content []byte
 	if body != nil {
-		if content, err = encode(body); err != nil {
+		if content, op.secrets, err = encode(body); err != nil {
 			return fmt.Errorf("subimage: can't write the request as JSON: %w", err)
 		}
 		header.Set("Content-Type", "application/json")
@@ -81,16 +100,28 @@ func (s *sender) do(ctx context.Context, op operation, body, result any, options
 	if err != nil {
 		return err
 	}
-	if err := decode(answer, result); err != nil {
-		return op.failedAfterSending(fmt.Errorf("subimage: can't read the response of %s %s: %w", op.method, op.template, err))
+	if err := decode(answer.body, result); err != nil {
+		// The error can quote the response.
+		return op.failedAfterSending(fmt.Errorf("subimage: can't read the response of %s %s: %s", op.method, op.template, redact(err.Error(), op.secrets)))
+	}
+	if op.isAnswer != nil && !op.isAnswer(answer.body) {
+		return op.failedAfterSending(notFromTheAPI(answer.status))
 	}
 	return nil
+}
+
+type answer struct {
+	status int
+	body   []byte
 }
 
 func (s *sender) settings(op operation, options []RequestOption) (http.Header, int, error) {
 	settings := requestSettings{maxRetries: s.maxRetries}
 	for _, option := range options {
-		option.applyToRequest(&settings)
+		// A nil is easy to pass to a method that has no parameters.
+		if option != nil {
+			option.applyToRequest(&settings)
+		}
 	}
 	if err := checkMaxRetries(settings.maxRetries); err != nil {
 		return nil, 0, err
@@ -131,7 +162,7 @@ func (o operation) isRepeatable(header http.Header) bool {
 	return o.reads() || o.method == http.MethodPut || o.method == http.MethodDelete || header.Get("Idempotency-Key") != ""
 }
 
-func (s *sender) repeat(ctx context.Context, op operation, header http.Header, body []byte, retries int) ([]byte, error) {
+func (s *sender) repeat(ctx context.Context, op operation, header http.Header, body []byte, retries int) (*answer, error) {
 	repeatable := op.isRepeatable(header)
 	mayHaveApplied := false
 	for try := 0; ; try++ {
@@ -154,7 +185,7 @@ func (s *sender) repeat(ctx context.Context, op operation, header http.Header, b
 	}
 }
 
-func (s *sender) send(ctx context.Context, op operation, header http.Header, body []byte) ([]byte, error) {
+func (s *sender) send(ctx context.Context, op operation, header http.Header, body []byte) (*answer, error) {
 	token, err := s.tokens.get(ctx)
 	if err != nil {
 		return nil, err
@@ -200,9 +231,9 @@ func (s *sender) send(ctx context.Context, op operation, header http.Header, bod
 	}
 	mediaType, _, _ := mime.ParseMediaType(response.Header.Get("Content-Type"))
 	if accepted && op.canRead(mediaType, content) {
-		return content, nil
+		return &answer{response.StatusCode, content}, nil
 	}
-	refusal := newError(response, content)
+	refusal := newError(response, content, op.secrets)
 	if response.StatusCode < 400 || response.StatusCode >= 500 || refusal.isAboutAnEarlierTry() {
 		return nil, op.failedAfterSending(refusal)
 	}
@@ -303,16 +334,27 @@ func parseRetryAfter(value string) time.Duration {
 	return 0
 }
 
-func decode(answer []byte, result any) error {
+func decode(body []byte, result any) error {
 	switch result := result.(type) {
 	case nil:
 		return nil
 	case *json.RawMessage:
-		*result = answer
+		*result = body
 		return nil
 	case *string:
-		*result = string(answer)
+		*result = string(body)
 		return nil
 	}
-	return json.Unmarshal(answer, result)
+	return unmarshal(body, result)
+}
+
+// unmarshal is json.Unmarshal, except that it doesn't round a large number in a value of
+// type any.
+func unmarshal(raw []byte, value any) error {
+	if !json.Valid(raw) {
+		return json.Unmarshal(raw, value)
+	}
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.UseNumber()
+	return decoder.Decode(value)
 }
