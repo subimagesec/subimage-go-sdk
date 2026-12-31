@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/subimagesec/subimage-go-sdk"
 )
@@ -19,7 +20,7 @@ func code(err error) string {
 }
 
 const invalid = `{"success":false,"error":"validation_error","message":"Request validation failed","details":{
-	"errors":[{"type":"missing","loc":["body","clusters",0,"name"],"msg":"Field required","input":"` + testSecret + `"}],
+	"errors":[{"type":"missing","loc":["body","clusters",0,"name"],"msg":"Field required","input":"` + testSecret + `"},{"input":"` + testSecret + `"}],
 	"sample_findings":["arn:aws:iam::123456789012:role/private"]}}`
 
 func TestErrorSaysWhatToFix(t *testing.T) {
@@ -172,11 +173,11 @@ func TestRefusedSignIn(t *testing.T) {
 func TestSignInErrorNeverRepeatsTheAnswer(t *testing.T) {
 	inTime(t, func(t *testing.T) {
 		tenant := newTenant(t)
-		tenant.signIn = answer(400, `{"error":"client_secret=`+testSecret+`"}`)
+		tenant.signIn = answer(400, `{"error":"a_secret"}`)
 
-		err := get(t.Context(), tenant.client(t))
+		err := get(t.Context(), tenant.client(t, subimage.WithClientCredentials("client", "a_secret")))
 
-		if printed := fmt.Sprintf("%v %+v %#v", err, err, err); err == nil || strings.Contains(printed, testSecret) {
+		if printed := fmt.Sprintf("%v %+v %#v", err, err, err); err == nil || strings.Contains(printed, "a_secret") {
 			t.Errorf("error = %s, want one without the secret", printed)
 		}
 	})
@@ -197,6 +198,20 @@ func TestSignInIsRepeatedAfterAnOutage(t *testing.T) {
 
 		if err := post(t.Context(), tenant.client(t)); err != nil {
 			t.Errorf("error = %v, want a success on the second try", err)
+		}
+	})
+}
+
+func TestSignInWaitsAsLongAsTheServiceAsks(t *testing.T) {
+	inTime(t, func(t *testing.T) {
+		tenant := newTenant(t)
+		tenant.signIn = answer(429, `{`, "Retry-After", "3600", "Content-Length", "100")
+		start := time.Now()
+
+		err := get(t.Context(), tenant.client(t))
+
+		if waited := time.Since(start); err == nil || waited != 0 || len(tenant.receivedSignIns()) != 1 {
+			t.Errorf("error = %v after %s and %d tries, want one at once", err, waited, len(tenant.receivedSignIns()))
 		}
 	})
 }

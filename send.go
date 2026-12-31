@@ -14,6 +14,8 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"reflect"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -65,6 +67,9 @@ func (s *sender) do(ctx context.Context, op operation, body, result any, options
 	if err != nil {
 		return err
 	}
+	if target := reflect.ValueOf(result); result != nil && (target.Kind() != reflect.Pointer || target.IsNil()) {
+		return errors.New("subimage: the result must be a pointer to a value")
+	}
 	var content []byte
 	if body != nil {
 		if content, err = encode(body); err != nil {
@@ -100,8 +105,8 @@ func (s *sender) settings(op operation, options []RequestOption) (http.Header, i
 		if !op.takesKey {
 			return nil, 0, fmt.Errorf("subimage: %s %s doesn't support WithIdempotencyKey", op.method, op.template)
 		}
-		if len(*key) < 16 || len(*key) > 255 {
-			return nil, 0, errors.New("subimage: an idempotency key has 16 to 255 characters")
+		if !keyForm.MatchString(*key) {
+			return nil, 0, errors.New("subimage: an idempotency key has 16 to 255 letters, digits, and symbols, without spaces")
 		}
 		header.Set("Idempotency-Key", *key)
 	} else if op.takesKey && !op.leavesKeyUnset {
@@ -111,7 +116,8 @@ func (s *sender) settings(op operation, options []RequestOption) (http.Header, i
 		if !op.takesScope {
 			return nil, 0, fmt.Errorf("subimage: %s %s doesn't support WithScope", op.method, op.template)
 		}
-		if *scope == "" {
+		// HTTP drops spaces around a value, and without a scope the API shows everything.
+		if strings.TrimSpace(*scope) == "" {
 			return nil, 0, errors.New("subimage: the ID of the scope is empty")
 		}
 		header.Set("X-Scope-Id", *scope)
@@ -119,14 +125,14 @@ func (s *sender) settings(op operation, options []RequestOption) (http.Header, i
 	return header, settings.maxRetries, nil
 }
 
-// answer is a response that the API accepted, with its whole body.
-type answer struct {
-	mediaType string
-	body      []byte
+var keyForm = regexp.MustCompile(`^[!-~]{16,255}$`)
+
+func (o operation) isRepeatable(header http.Header) bool {
+	return o.reads() || o.method == http.MethodPut || o.method == http.MethodDelete || header.Get("Idempotency-Key") != ""
 }
 
-func (s *sender) repeat(ctx context.Context, op operation, header http.Header, body []byte, retries int) (answer, error) {
-	repeatable := op.reads() || op.method == http.MethodPut || op.method == http.MethodDelete || header.Get("Idempotency-Key") != ""
+func (s *sender) repeat(ctx context.Context, op operation, header http.Header, body []byte, retries int) ([]byte, error) {
+	repeatable := op.isRepeatable(header)
 	mayHaveApplied := false
 	for try := 0; ; try++ {
 		result, err := s.send(ctx, op, header, body)
@@ -138,61 +144,69 @@ func (s *sender) repeat(ctx context.Context, op operation, header http.Header, b
 			err = uncertain{err}
 		}
 		if !retry || try >= retries || ctx.Err() != nil {
-			return answer{}, err
+			return nil, err
 		}
 		select {
 		case <-ctx.Done():
-			return answer{}, fmt.Errorf("%w while waiting to try again after: %w", ctx.Err(), err)
+			return nil, fmt.Errorf("%w while waiting to try again after: %w", ctx.Err(), err)
 		case <-time.After(wait):
 		}
 	}
 }
 
-func (s *sender) send(ctx context.Context, op operation, header http.Header, body []byte) (answer, error) {
+func (s *sender) send(ctx context.Context, op operation, header http.Header, body []byte) ([]byte, error) {
 	token, err := s.tokens.get(ctx)
 	if err != nil {
-		return answer{}, err
+		return nil, err
 	}
 	request, err := http.NewRequestWithContext(ctx, op.method, s.endpoint+op.path, bytes.NewReader(body))
 	if err != nil {
-		return answer{}, fmt.Errorf("subimage: can't make the request: %w", err)
+		return nil, fmt.Errorf("subimage: can't make the request: %w", err)
 	}
-	// With GetBody, HTTP/2 can repeat any request by itself, even one that isn't safe to
-	// repeat.
+	// HTTP/2 can repeat a request by itself, even one that isn't safe to repeat, if it has
+	// no body or a GetBody function.
 	request.GetBody = nil
+	if len(body) == 0 && !op.isRepeatable(header) {
+		request.Body = io.NopCloser(bytes.NewReader(nil))
+	}
 	request.Header = header.Clone()
 	request.Header.Set("Authorization", "Bearer "+token)
 
 	response, err := s.http.Do(request)
 	if err != nil {
-		if wasNeverSent(err) {
-			return answer{}, err
+		// A context can end with any error as its cause, also with one that looks as if
+		// there was no connection.
+		if wasNeverSent(err) && ctx.Err() == nil {
+			return nil, err
 		}
-		return answer{}, op.failedAfterSending(err)
+		return nil, op.failedAfterSending(err)
 	}
 	defer response.Body.Close()
-	if notice, deprecated := readDeprecation(op.method+" "+op.template, response.Header); deprecated {
-		s.deprecation(ctx, notice)
-	}
+	accepted := response.StatusCode >= 200 && response.StatusCode < 300
 	// The body is read here so that a connection lost halfway counts as a failed request,
 	// and a create with a key is sent again instead of made twice.
 	content, err := io.ReadAll(io.LimitReader(response.Body, longestBody+1))
-	if err != nil {
-		return answer{}, op.failedAfterSending(&url.Error{Op: "Read", URL: s.endpoint + op.template, Err: err})
+	// This comes after the body, because a handler that makes a call can need the
+	// connection.
+	if notice, deprecated := readDeprecation(op.method+" "+op.template, response.Header); deprecated {
+		s.deprecation(ctx, notice)
+	}
+	// Half of a refusal still has a status and a Retry-After.
+	if err != nil && accepted {
+		return nil, op.failedAfterSending(&url.Error{Op: "Read", URL: s.endpoint + op.template, Err: err})
 	}
 	if len(content) > longestBody {
-		return answer{}, op.failedAfterSending(errors.New("subimage: the response is too long. Check that the endpoint is your tenant's address"))
+		return nil, op.failedAfterSending(errors.New("subimage: the response is too long. Check that the endpoint is your tenant's address"))
 	}
 	mediaType, _, _ := mime.ParseMediaType(response.Header.Get("Content-Type"))
-	accepted := response.StatusCode >= 200 && response.StatusCode < 300
 	if accepted && op.canRead(mediaType, content) {
-		return answer{mediaType, content}, nil
+		return content, nil
 	}
 	refusal := newError(response, content)
-	if accepted || response.StatusCode >= http.StatusInternalServerError || refusal.isAboutAnEarlierTry() {
-		return answer{}, op.failedAfterSending(refusal)
+	if response.StatusCode < 400 || response.StatusCode >= 500 || refusal.isAboutAnEarlierTry() {
+		return nil, op.failedAfterSending(refusal)
 	}
-	return answer{}, refusal
+	return nil, refusal
 }
 
 // canRead leaves out the web page of a proxy that answers 200.
@@ -289,22 +303,16 @@ func parseRetryAfter(value string) time.Duration {
 	return 0
 }
 
-func decode(answer answer, result any) error {
+func decode(answer []byte, result any) error {
 	switch result := result.(type) {
 	case nil:
 		return nil
 	case *json.RawMessage:
-		*result = answer.body
+		*result = answer
 		return nil
 	case *string:
-		if answer.mediaType != "application/json" {
-			*result = string(answer.body)
-			return nil
-		}
+		*result = string(answer)
+		return nil
 	}
-	err := json.Unmarshal(answer.body, result)
-	if _, ok := errors.AsType[*time.ParseError](err); ok {
-		return json.Unmarshal(inUTC(answer.body), result)
-	}
-	return err
+	return json.Unmarshal(answer, result)
 }

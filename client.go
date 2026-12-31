@@ -98,7 +98,8 @@ func (c *Client) Endpoint() string { return c.sender.endpoint }
 // Do calls an operation that this version of the SDK has no method for. The path starts
 // with a slash, and can have a query string. Do sends body as JSON unless it's nil, and
 // decodes the response into result unless that's nil. A result of type
-// *[encoding/json.RawMessage] or *string receives the response as it is.
+// *[encoding/json.RawMessage] or *string receives the response as it is. The body can hold
+// a [Secret] in a map, but not in a struct.
 //
 // Do repeats a POST or a PATCH after a lost connection only if you set
 // [WithIdempotencyKey]. Set it only if the operation supports it.
@@ -121,7 +122,7 @@ func (c *Client) Do(ctx context.Context, method, path string, body, result any, 
 func parseAddress(raw string) (*url.URL, error) {
 	address, err := url.Parse(strings.TrimRight(raw, "/"))
 	// The value itself stays out of the message, because it can hold a password.
-	if err != nil || address.Host == "" || address.User != nil || address.RawQuery != "" || address.Fragment != "" {
+	if err != nil || address.Host == "" || address.User != nil || strings.ContainsAny(raw, "?#") {
 		return nil, errors.New("isn't a valid address. Use a form such as https://example.subimage.io")
 	}
 	address.Scheme, address.Host = strings.ToLower(address.Scheme), strings.ToLower(address.Host)

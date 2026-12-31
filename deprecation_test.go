@@ -39,6 +39,24 @@ func notices(t *testing.T, answer http.HandlerFunc) []subimage.Deprecation {
 	return received
 }
 
+func TestDeprecationHandlerCanMakeACall(t *testing.T) {
+	inTime(t, func(t *testing.T) {
+		tenant := newTenant(t, deprecated(answer, 200, `{}`), answer(200, `{}`))
+		tenant.transport.MaxConnsPerHost = 1
+		ctx, cancel := context.WithTimeout(t.Context(), time.Hour)
+		defer cancel()
+		var client *subimage.Client
+		var err error
+		client = tenant.client(t, subimage.WithDeprecationHandler(func(ctx context.Context, _ subimage.Deprecation) {
+			err = get(ctx, client)
+		}))
+
+		if outer := get(ctx, client); outer != nil || err != nil {
+			t.Errorf("errors = %v and %v, want none", outer, err)
+		}
+	})
+}
+
 func TestDeprecationHandler(t *testing.T) {
 	for name, test := range map[string]struct {
 		answer http.HandlerFunc

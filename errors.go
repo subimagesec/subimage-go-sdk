@@ -119,6 +119,8 @@ func (e *Error) readDetails(raw json.RawMessage) {
 		for _, item := range found {
 			field, _ := item.(map[string]any)
 			location, _ := field["loc"].([]any)
+			// This is the value that was sent, which can be a secret.
+			delete(field, "input")
 			message, _ := field["msg"].(string)
 			if message == "" {
 				continue
@@ -128,8 +130,6 @@ func (e *Error) readDetails(raw json.RawMessage) {
 				path[i] = fmt.Sprint(part)
 			}
 			e.Fields = append(e.Fields, FieldError{Path: strings.Join(path, "."), Message: message})
-			// This is the value that was sent, which can be a secret.
-			delete(field, "input")
 		}
 	}
 	e.Replacement, _ = details["replacement"].(string)

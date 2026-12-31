@@ -7,7 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -59,12 +59,13 @@ func (t *tokens) get(ctx context.Context) (string, error) {
 	if t.token != "" && time.Now().Before(t.expires) {
 		return t.token, nil
 	}
+	// Round drops the monotonic clock, which stops while a computer sleeps.
+	start := time.Now().Round(0)
 	token, lifetime, err := t.request(ctx)
 	if err != nil {
 		return "", err
 	}
-	// Round drops the monotonic clock, which stops while a computer sleeps.
-	t.token, t.expires = token, time.Now().Round(0).Add(lifetime-tokenMargin)
+	t.token, t.expires = token, start.Add(lifetime-tokenMargin)
 	return token, nil
 }
 
@@ -83,7 +84,7 @@ func (t *tokens) request(ctx context.Context) (string, time.Duration, error) {
 	}
 	defer response.Body.Close()
 	body, err := io.ReadAll(io.LimitReader(response.Body, 1<<20))
-	if err != nil {
+	if err != nil && response.StatusCode == http.StatusOK {
 		return "", 0, &SignInError{message: "the connection to the sign-in service was lost", temporary: true, cause: err}
 	}
 	var answer struct {
@@ -99,9 +100,11 @@ func (t *tokens) request(ctx context.Context) (string, time.Duration, error) {
 	return answer.AccessToken, time.Duration(answer.ExpiresIn * float64(time.Second)), nil
 }
 
-var oauthCode = regexp.MustCompile(`^[a-z_]{1,40}$`)
+// oauthCodes are the errors that RFC 6749 defines for this request.
+var oauthCodes = []string{"invalid_request", "invalid_client", "invalid_grant", "unauthorized_client", "unsupported_grant_type", "invalid_scope"}
 
-// refusedSignIn never repeats the service's answer, because it can hold what was sent.
+// refusedSignIn never repeats anything else that the service says, because it can hold
+// what was sent.
 func refusedSignIn(response *http.Response, code string) error {
 	status := response.StatusCode
 	if isTemporaryStatus(status) {
@@ -112,7 +115,7 @@ func refusedSignIn(response *http.Response, code string) error {
 		}
 	}
 	reason := fmt.Sprintf("HTTP %d", status)
-	if oauthCode.MatchString(code) {
+	if slices.Contains(oauthCodes, code) {
 		reason += ", " + code
 	}
 	return &SignInError{message: fmt.Sprintf("can't sign in (%s). Check the client ID and the client secret, and that the API client still exists", reason)}

@@ -52,6 +52,26 @@ func TestCallsShareOneTokenUntilItExpires(t *testing.T) {
 	})
 }
 
+func TestTokenExpiresByTheTimeOfItsRequest(t *testing.T) {
+	inTime(t, func(t *testing.T) {
+		tenant := newTenant(t, answer(200, `{}`))
+		quick := tenant.signIn
+		tenant.signIn = func(w http.ResponseWriter, r *http.Request) {
+			time.Sleep(time.Minute)
+			quick(w, r)
+		}
+		client := tenant.client(t)
+
+		_ = get(t.Context(), client)
+		time.Sleep(59 * time.Minute)
+		_ = get(t.Context(), client)
+
+		if got := len(tenant.receivedSignIns()); got != 2 {
+			t.Errorf("signed in %d times, want twice", got)
+		}
+	})
+}
+
 func TestUserAgentNamesTheProgramAndTheSDK(t *testing.T) {
 	for name, test := range map[string]struct {
 		options []subimage.ClientOption
@@ -117,17 +137,18 @@ func TestNewClientRefusesBadSettings(t *testing.T) {
 	}
 	good := endpoint("https://example.subimage.io")
 	for name, options := range map[string][]subimage.ClientOption{
-		"no endpoint":               {credentials},
-		"no credentials":            {subimage.WithEndpoint("https://example.subimage.io")},
-		"no secret":                 append(good[:1:1], subimage.WithClientCredentials("id", "")),
-		"endpoint without TLS":      endpoint("http://example.subimage.io"),
-		"endpoint without a scheme": endpoint("example.subimage.io"),
-		"endpoint with a path":      endpoint("https://example.subimage.io/api"),
-		"endpoint with a password":  endpoint("https://user:password@example.com"),
-		"endpoint with a query":     endpoint("https://example.subimage.io?a=b"),
-		"endpoint like localhost":   endpoint("http://localhost.example.com:8000/"),
-		"token URL without TLS":     append(good[:2:2], subimage.WithTokenURL("http://example.com")),
-		"negative retries":          append(good[:2:2], subimage.WithMaxRetries(-1)),
+		"no endpoint":                  {credentials},
+		"no credentials":               {subimage.WithEndpoint("https://example.subimage.io")},
+		"no secret":                    append(good[:1:1], subimage.WithClientCredentials("id", "")),
+		"endpoint without TLS":         endpoint("http://example.subimage.io"),
+		"endpoint without a scheme":    endpoint("example.subimage.io"),
+		"endpoint with a path":         endpoint("https://example.subimage.io/api"),
+		"endpoint with a query":        endpoint("https://example.com?"),
+		"endpoint with a password":     endpoint("https://user:password@example.com"),
+		"endpoint with an empty query": endpoint("https://example.subimage.io?a=b"),
+		"endpoint like localhost":      endpoint("http://localhost.example.com:8000/"),
+		"token URL without TLS":        append(good[:2:2], subimage.WithTokenURL("http://example.com")),
+		"negative retries":             append(good[:2:2], subimage.WithMaxRetries(-1)),
 	} {
 		_, err := subimage.NewClient(options...)
 		if err == nil {
@@ -229,49 +250,124 @@ func TestDoKeepsTheAddressOfTheTenant(t *testing.T) {
 	})
 }
 
-func TestTimeWithoutAZoneIsUTC(t *testing.T) {
-	inTime(t, func(t *testing.T) {
-		tenant := newTenant(t, answer(200, `{"at":"2026-01-02T03:04:05.678","name":"2026"}`))
-		var result struct{ At time.Time }
-
-		err := tenant.client(t).Do(t.Context(), "GET", "/api/things/1", nil, &result)
-
-		if want := time.Date(2026, 1, 2, 3, 4, 5, 678e6, time.UTC); err != nil || !result.At.Equal(want) {
-			t.Errorf("time = %v, %v, want %v", result.At, err, want)
+// put sends a body, and returns what the tenant received.
+func put(t *testing.T, body any) (string, error) {
+	t.Helper()
+	tenant := newTenant(t, answer(200, `{}`))
+	if err := tenant.client(t).Do(t.Context(), "PUT", "/api/things/1", body, nil); err != nil {
+		if len(tenant.received()) != 0 {
+			t.Error("the request was sent in spite of the error")
 		}
-	})
+		return "", err
+	}
+	return tenant.received()[0].body, nil
 }
 
-func TestRequestCarriesTheValueOfASecret(t *testing.T) {
-	type nested struct {
-		Token  subimage.Secret            `json:"token"`
-		Unset  subimage.Secret            `json:"unset,omitzero"`
-		Fields map[string]subimage.Secret `json:"fields"`
-		At     time.Time                  `json:"at"`
-		Raw    json.RawMessage            `json:"raw"`
-		Count  int64                      `json:"count,string"`
-		Empty  string                     `json:"empty,omitempty"`
-		Hidden string                     `json:"-"`
-		None   *int                       `json:"none"`
+// upper has a MarshalJSON method that only a pointer to it has.
+type upper struct{ text string }
+
+func (u *upper) MarshalJSON() ([]byte, error) { return json.Marshal(strings.ToUpper(u.text)) }
+
+// joined is a list that writes itself as one string.
+type joined []string
+
+func (j joined) MarshalJSON() ([]byte, error) { return json.Marshal(strings.Join(j, ",")) }
+
+func TestRequestBody(t *testing.T) {
+	type base struct {
+		Name string `json:"name"`
 	}
+	type thing struct {
+		base
+		Name  string          `json:"name"`
+		At    time.Time       `json:"at"`
+		Raw   json.RawMessage `json:"raw"`
+		Count *int            `json:"count,string"`
+		Upper upper           `json:"upper"`
+	}
+	secret := subimage.NewSecret(testSecret)
+	for name, test := range map[string]struct {
+		body any
+		want string
+	}{
+		"secret":                  {secret, `"` + testSecret + `"`},
+		"secret in a map":         {map[string]any{"a": secret, "b": &secret}, `{"a":"` + testSecret + `","b":"` + testSecret + `"}`},
+		"secret behind a number":  {map[int]subimage.Secret{7: secret}, `{"7":"` + testSecret + `"}`},
+		"secret in a list":        {[]any{[]subimage.Secret{secret}}, `[["` + testSecret + `"]]`},
+		"secret in a nullable":    {map[string]any{"a": subimage.Value(secret)}, `{"a":"` + testSecret + `"}`},
+		"no secret":               {map[string]any{"a": (*subimage.Secret)(nil), "b": nil}, `{"a":null,"b":null}`},
+		"bytes":                   {map[string]any{"a": []byte("text")}, `{"a":"dGV4dA=="}`},
+		"nil list and empty list": {map[string]any{"a": []string(nil), "b": []string{}}, `{"a":null,"b":[]}`},
+		"struct": {
+			&thing{base: base{"base"}, Name: "example", At: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC), Raw: json.RawMessage(`{"a":1}`), Upper: upper{"up"}},
+			`{"name":"example","at":"2026-01-02T03:04:05Z","raw":{"a":1},"count":null,"upper":"UP"}`,
+		},
+		"list that writes itself": {map[string]any{"a": joined{"b", "c"}}, `{"a":"b,c"}`},
+		"structs in a list":       {[]upper{{"up"}}, `["UP"]`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			inTime(t, func(t *testing.T) {
+				if got, err := put(t, test.body); err != nil || got != test.want {
+					t.Errorf("body = %s, %v\nwant   %s", got, err, test.want)
+				}
+			})
+		})
+	}
+}
+
+func TestRequestBodyThatCannotBeSent(t *testing.T) {
+	type nested struct{ Entries []map[string]any }
+	loop, list := map[string]any{}, make([]any, 1)
+	loop["a"], loop["b"], list[0] = loop, loop, list
+	secret := subimage.NewSecret(testSecret)
+	for name, body := range map[string]any{
+		"map in itself":               loop,
+		"list in itself":              list,
+		"struct with a map in itself": nested{[]map[string]any{loop}},
+		"secret in a struct":          &application{Secret: secret},
+		"secret deep in a struct":     map[string]any{"a": nested{[]map[string]any{{"b": &secret}}}},
+		"function":                    map[string]any{"a": func() {}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			inTime(t, func(t *testing.T) {
+				got, err := put(t, body)
+
+				if err == nil || strings.Contains(err.Error(), testSecret) {
+					t.Errorf("body = %s, %v, want an error without the secret", got, err)
+				}
+			})
+		})
+	}
+}
+
+func TestResultThatCannotBeFilled(t *testing.T) {
+	for name, result := range map[string]any{
+		"nil raw message": (*json.RawMessage)(nil),
+		"nil string":      (*string)(nil),
+		"not a pointer":   map[string]any{},
+	} {
+		t.Run(name, func(t *testing.T) {
+			inTime(t, func(t *testing.T) {
+				tenant := newTenant(t, answer(200, `{}`))
+
+				err := tenant.client(t).Do(t.Context(), "POST", "/api/things", nil, result)
+
+				if err == nil || len(tenant.received()) != 0 {
+					t.Errorf("error = %v after %d requests, want one before the first", err, len(tenant.received()))
+				}
+			})
+		})
+	}
+}
+
+func TestTextResultIsTheWholeResponse(t *testing.T) {
 	inTime(t, func(t *testing.T) {
-		tenant := newTenant(t, answer(200, `{}`))
-		body := map[string]any{"list": []any{&nested{
-			Token:  subimage.NewSecret("one"),
-			Fields: map[string]subimage.Secret{"key": subimage.NewSecret("two")},
-			At:     time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC),
-			Raw:    json.RawMessage(`{"a":1}`),
-			Count:  7,
-			Hidden: "hidden",
-		}}}
+		var text string
 
-		if err := tenant.client(t).Do(t.Context(), "PUT", "/api/things/1", body, nil); err != nil {
-			t.Fatal(err)
-		}
+		err := newTenant(t, answer(200, `{"id": 1}`)).client(t).Do(t.Context(), "GET", "/api/things/1", nil, &text)
 
-		want := `{"list":[{"at":"2026-01-02T03:04:05Z","count":"7","fields":{"key":"two"},"none":null,"raw":{"a":1},"token":"one"}]}`
-		if got := tenant.received()[0].body; got != want {
-			t.Errorf("body = %s\nwant   %s", got, want)
+		if err != nil || text != `{"id": 1}` {
+			t.Errorf("text = %s, %v, want the JSON as it is", text, err)
 		}
 	})
 }
@@ -326,7 +422,9 @@ func TestCallRefusesABadOption(t *testing.T) {
 	for name, option := range map[string]subimage.RequestOption{
 		"short key":        subimage.WithIdempotencyKey("short"),
 		"long key":         subimage.WithIdempotencyKey(strings.Repeat("k", 256)),
+		"key of spaces":    subimage.WithIdempotencyKey(strings.Repeat(" ", 20)),
 		"empty scope":      subimage.WithScope(""),
+		"scope of spaces":  subimage.WithScope(" \t"),
 		"negative retries": subimage.WithMaxRetries(-1),
 	} {
 		t.Run(name, func(t *testing.T) {

@@ -32,6 +32,7 @@ func TestRetries(t *testing.T) {
 	}{
 		"read after an outage":                  {get, []http.HandlerFunc{refuse(503, "error"), ok}, 2, false},
 		"read after a lost connection":          {get, []http.HandlerFunc{disconnect, ok}, 2, false},
+		"POST after a rate limit, cut off":      {post, []http.HandlerFunc{cutOff(429), ok}, 2, false},
 		"read that keeps failing":               {get, []http.HandlerFunc{refuse(502, "error")}, 4, true},
 		"read that the server broke on":         {get, []http.HandlerFunc{refuse(500, "internal_error")}, 1, true},
 		"read of an endless answer":             {get, []http.HandlerFunc{endless}, 1, true},
@@ -150,7 +151,7 @@ func TestRetryWaitsAsLongAsTheServerAsks(t *testing.T) {
 
 func TestRetryDoesNotWaitForAnHour(t *testing.T) {
 	inTime(t, func(t *testing.T) {
-		tenant := newTenant(t, refuse(429, "rate_limited", "Retry-After", "3600"))
+		tenant := newTenant(t, answer(429, `{"success":false,"error":"rate_limited"}`, "Retry-After", "3600"))
 		start := time.Now()
 
 		err := get(t.Context(), tenant.client(t))
@@ -189,6 +190,11 @@ func TestCanceledContextEndsACall(t *testing.T) {
 					defer stop()
 					go func() { _ = get(other, client) }()
 					synctest.Wait()
+					defer func() {
+						if signIns := len(tenant.receivedSignIns()); signIns != 1 {
+							t.Errorf("signed in %d times, want once for both calls", signIns)
+						}
+					}()
 				}
 				ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 				defer cancel()
@@ -238,24 +244,35 @@ func TestNetworkThatCannotConnect(t *testing.T) {
 	}
 }
 
-func TestRequestThatWasNeverSentIsRepeated(t *testing.T) {
-	inTime(t, func(t *testing.T) {
-		tenant := newTenant(t)
-		connect, dials := tenant.transport.DialContext, 0
-		// The sign-in service answers, and then nothing listens at the endpoint.
-		signInOnly := &http.Transport{DisableKeepAlives: true, DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
-			if dials++; dials > 1 {
-				return nil, &net.OpError{Op: "dial", Net: network, Err: errors.New("connection refused")}
-			}
-			return connect(ctx, network, address)
-		}}
+func TestRequestThatWasNeverSent(t *testing.T) {
+	for name, test := range map[string]struct {
+		cause error
+		dials int
+	}{
+		"is repeated":                       {errors.New("connection refused"), 4},
+		"isn't repeated to an unknown host": {&net.DNSError{Err: "no such host", Name: "typo", IsNotFound: true}, 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			inTime(t, func(t *testing.T) {
+				tenant := newTenant(t)
+				connect, dials := tenant.transport.DialContext, 0
+				// The sign-in service answers, and then nothing listens at the endpoint.
+				signInOnly := &http.Transport{DisableKeepAlives: true, DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
+					if len(tenant.receivedSignIns()) > 0 {
+						dials++
+						return nil, &net.OpError{Op: "dial", Net: network, Err: test.cause}
+					}
+					return connect(ctx, network, address)
+				}}
 
-		err := post(t.Context(), tenant.client(t, subimage.WithHTTPClient(&http.Client{Transport: signInOnly})))
+				err := post(t.Context(), tenant.client(t, subimage.WithHTTPClient(&http.Client{Transport: signInOnly})))
 
-		if err == nil || subimage.MayHaveApplied(err) || dials != 5 {
-			t.Errorf("error = %v after %d connections, want one where MayHaveApplied is false after 5", err, dials)
-		}
-	})
+				if err == nil || subimage.MayHaveApplied(err) || dials != test.dials {
+					t.Errorf("error = %v after %d connections, want one where MayHaveApplied is false after %d", err, dials, test.dials)
+				}
+			})
+		})
+	}
 }
 
 func TestMayHaveApplied(t *testing.T) {
@@ -269,6 +286,7 @@ func TestMayHaveApplied(t *testing.T) {
 		"failed on the server":           {post, []http.HandlerFunc{refuse(500, "internal_error")}, true},
 		"no answer":                      {post, []http.HandlerFunc{disconnect}, true},
 		"answer cut off":                 {post, []http.HandlerFunc{cutOff(201)}, true},
+		"redirect to what it made":       {post, []http.HandlerFunc{answer(303, `{}`, "Location", "/api/things/1")}, true},
 		"answer that isn't JSON":         {post, []http.HandlerFunc{webPage(200)}, true},
 		"answer that never ends":         {post, []http.HandlerFunc{endless}, true},
 		"an earlier try still runs":      {withKey, []http.HandlerFunc{refuse(409, "idempotency_key_in_use")}, true},
@@ -286,6 +304,33 @@ func TestMayHaveApplied(t *testing.T) {
 			})
 		})
 	}
+}
+
+// Without this, the case "refused after a lost answer" could pass after one request.
+func TestRefusalAfterALostAnswerIsReported(t *testing.T) {
+	inTime(t, func(t *testing.T) {
+		tenant := newTenant(t, disconnect, refuse(422, "validation_error"))
+
+		err := post(t.Context(), tenant.client(t), subimage.WithIdempotencyKey("a-key-for-one-item"))
+
+		if len(tenant.received()) != 2 || code(err) != "validation_error" {
+			t.Errorf("error = %v after %d requests, want validation_error after 2", err, len(tenant.received()))
+		}
+	})
+}
+
+func TestMayHaveAppliedIfTheContextEndsForAnyReason(t *testing.T) {
+	inTime(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancelCause(t.Context())
+		tenant := newTenant(t, func(w http.ResponseWriter, r *http.Request) {
+			cancel(&net.OpError{Op: "dial", Net: "tcp", Err: errors.New("another connection was refused")})
+			stall(w, r)
+		})
+
+		if err := post(ctx, tenant.client(t)); !subimage.MayHaveApplied(err) {
+			t.Errorf("error = %v, want one where MayHaveApplied is true", err)
+		}
+	})
 }
 
 func TestMayHaveAppliedIfTheCallerStopsWaiting(t *testing.T) {
