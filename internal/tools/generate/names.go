@@ -109,6 +109,9 @@ func (n *names) add(section string, words []string) error {
 			key, value, _ := strings.Cut(option, "=")
 			switch key {
 			case "type":
+				if value == "" {
+					return errors.New("the option type needs a value")
+				}
 				named.goType = value
 			case "embed":
 				named.embed = true

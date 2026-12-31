@@ -789,6 +789,9 @@ UpdateWorkOSApplicationRequest.role                 no
 # What the documentation of a method says at its end, in addition to the specification.
 [notes]
 configurations_start_type_wave  In this SDK, [DerivedJobsService.GetChain] reads how the wave ends. Pass it the ID of the wave. A scan has nothing to read.
+tenant_update_analyst_agent_config  It replaces the whole configuration: a field that you leave out returns to its default.
+findings_update_custom_rule  It replaces the whole rule: a field that you leave out returns to its default.
+tenant_update_scan_config  It replaces the whole configuration: a field that you leave out returns to its default.
 
 # Words that Go writes in another way than with one capital letter.
 [words]

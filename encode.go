@@ -1,6 +1,7 @@
 package subimage
 
 import (
+	"cmp"
 	"encoding"
 	"encoding/json"
 	"errors"
@@ -121,6 +122,7 @@ func (w *walk) fields(structure reflect.Value) map[string]any {
 	fields := map[string]any{}
 	for field, value := range structure.Fields() {
 		name, options, _ := strings.Cut(field.Tag.Get("json"), ",")
+		name = cmp.Or(name, field.Name)
 		switch {
 		case !field.IsExported() || name == "-" || options == "omitzero" && isZero(value):
 		case value.Kind() == reflect.Slice && value.IsNil():
@@ -135,9 +137,12 @@ func (w *walk) fields(structure reflect.Value) map[string]any {
 }
 
 func isZero(value reflect.Value) bool {
-	if value.Kind() == reflect.Interface {
+	switch value.Kind() {
+	case reflect.Interface:
 		// An empty secret is a mistake that the API must see.
 		return isNil(value) || isNil(value.Elem())
+	case reflect.Pointer:
+		return value.IsNil()
 	}
 	zeroer, ok := value.Interface().(interface{ IsZero() bool })
 	return value.IsZero() || ok && zeroer.IsZero()

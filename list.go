@@ -127,6 +127,7 @@ func byCursor[Params any, In cursorParams[Params], P, T any, Pointer interface {
 		if *limit == 0 {
 			*limit = longest
 		}
+		seen := map[string]bool{*cursor: true}
 		for {
 			result, err := read(&next)
 			if err != nil {
@@ -137,11 +138,12 @@ func byCursor[Params any, In cursorParams[Params], P, T any, Pointer interface {
 			if !result.page().each(yield) || result.next() == nil || *result.next() == "" {
 				return
 			}
-			if *result.next() == *cursor {
-				yield(*new(T), errors.New("subimage: the list doesn't end, because a page says that it comes after itself"))
+			*cursor = *result.next()
+			if seen[*cursor] {
+				yield(*new(T), errors.New("subimage: the list doesn't end, because a page leads back to an earlier one"))
 				return
 			}
-			*cursor = *result.next()
+			seen[*cursor] = true
 		}
 	}
 }

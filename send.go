@@ -49,8 +49,8 @@ type operation struct {
 	// isAnswer tells the answer of the API from other JSON, such as {"status": "ok"},
 	// which would look like an item with empty fields. The result has the answer by then.
 	isAnswer func(body []byte) bool
-	// answerID is the field with the ID of the item in the answer, if it's an item.
-	answerID string
+	// answerText is a text that is always in the answer: the ID of an item, or a message.
+	answerText string
 	// onlyReads marks a POST that changes nothing, so it's safe to repeat.
 	onlyReads bool
 	// takesScope and takesKey say which headers the operation supports.
@@ -101,7 +101,8 @@ func (s *sender) do(ctx context.Context, op operation, body, result any, options
 		return err
 	}
 	if err := decode(answer.body, result); err != nil {
-		return op.failedAfterSending(fmt.Errorf("subimage: can't read the response of %s %s: %w", op.method, op.template, err))
+		// The error can quote the response.
+		return op.failedAfterSending(fmt.Errorf("subimage: can't read the response of %s %s: %s", op.method, op.template, redact(err.Error(), op.secrets)))
 	}
 	if op.isAnswer != nil && !op.isAnswer(answer.body) {
 		return op.failedAfterSending(notFromTheAPI(answer.status))
@@ -117,7 +118,10 @@ type answer struct {
 func (s *sender) settings(op operation, options []RequestOption) (http.Header, int, error) {
 	settings := requestSettings{maxRetries: s.maxRetries}
 	for _, option := range options {
-		option.applyToRequest(&settings)
+		// A nil is easy to pass to a method that has no parameters.
+		if option != nil {
+			option.applyToRequest(&settings)
+		}
 	}
 	if err := checkMaxRetries(settings.maxRetries); err != nil {
 		return nil, 0, err

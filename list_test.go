@@ -195,17 +195,21 @@ func TestListByCursor(t *testing.T) {
 
 func TestListByCursorEnds(t *testing.T) {
 	for name, test := range map[string]struct {
-		cursor string
-		pages  int
-		fails  bool
+		cursors []string
+		pages   int
+		fails   bool
 	}{
-		"empty cursor": {"", 1, false},
-		"same cursor":  {"a", 2, true},
+		"empty cursor":   {[]string{""}, 1, false},
+		"same cursor":    {[]string{"a", "a", "a"}, 2, true},
+		"earlier cursor": {[]string{"a", "b", "a", "b"}, 3, true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			inTime(t, func(t *testing.T) {
-				page := answer(200, `{"items":[{"event_id":"1"}],"next_cursor":"`+test.cursor+`"}`)
-				tenant := newTenant(t, page, page, page)
+				var pages []http.HandlerFunc
+				for _, cursor := range test.cursors {
+					pages = append(pages, answer(200, `{"items":[{"event_id":"1"}],"next_cursor":"`+cursor+`"}`))
+				}
+				tenant := newTenant(t, pages...)
 
 				_, err := subimage.Collect(tenant.client(t).AuditEvents.List(t.Context(), nil))
 

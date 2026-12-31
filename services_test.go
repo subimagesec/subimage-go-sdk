@@ -296,24 +296,90 @@ func TestEmptySecretIsSentAndAMissingOneIsNot(t *testing.T) {
 // The API never does this on purpose.
 func TestErrorDropsASecretThatTheAPIRepeats(t *testing.T) {
 	inTime(t, func(t *testing.T) {
-		tenant := newTenant(t, answer(422, `{"success":false,"error":"validation_error","message":"`+testSecret+` is wrong","details":{
-			"errors":[{"loc":["body","secret"],"msg":"Not a key: `+testSecret+`"}],"tried":["`+testSecret+`"],"size":9007199254740993}}`))
-		params := &subimage.CredentialCreateParams{Secret: subimage.SecretFields{"key": subimage.NewSecret(testSecret), "part": subimage.NewSecret(testSecret[:5]), "short": subimage.NewSecret("is")}}
+		tenant := newTenant(t, answer(422, `{"success":false,"error":"validation_error","message":"`+testSecret+` or 42 is wrong","details":{
+			"errors":[{"loc":["body","secret"],"msg":"Not a key: `+testSecret+`"}],"tried":[{"`+testSecret+`":"`+testSecret+`"}],"size":9007199254740993}}`))
+		params := &subimage.CredentialCreateParams{Secret: subimage.SecretFields{"key": subimage.NewSecret(testSecret), "part": subimage.NewSecret(testSecret[:5]), "short": subimage.NewSecret("42"), "empty": subimage.NewSecret("")}}
 
 		_, err := tenant.client(t).Credentials.Create(t.Context(), params)
 
-		if want := "[redacted] is wrong (HTTP 422, validation_error)\n- body.secret: Not a key: [redacted]"; err == nil || err.Error() != want {
+		if want := "[redacted] or [redacted] is wrong (HTTP 422, validation_error)\n- body.secret: Not a key: [redacted]"; err == nil || err.Error() != want {
 			t.Errorf("error = %v, want %s", err, want)
 		}
-		if refusal, _ := errors.AsType[*subimage.Error](err); strings.Contains(string(refusal.Details), testSecret) || !strings.Contains(string(refusal.Details), `"size":9007199254740993,"tried":["[redacted]"]`) {
+		if refusal, _ := errors.AsType[*subimage.Error](err); strings.Contains(string(refusal.Details), testSecret) || !strings.Contains(string(refusal.Details), `"size":9007199254740993,"tried":[{"[redacted]":"[redacted]"}]`) {
 			t.Errorf("details = %s, want no secret", refusal.Details)
+		}
+	})
+}
+
+func TestErrorAboutAnAnswerDropsASecretThatTheAPIRepeats(t *testing.T) {
+	inTime(t, func(t *testing.T) {
+		tenant := newTenant(t, answer(201, `{"credential_id":"cred-1","created_at":"`+testSecret+`"}`))
+
+		_, err := tenant.client(t).Credentials.Create(t.Context(), &subimage.CredentialCreateParams{Secret: subimage.NewSecret(testSecret)})
+
+		if err == nil || strings.Contains(err.Error(), testSecret) || !strings.Contains(err.Error(), "can't read the response") {
+			t.Errorf("error = %v, want one about the response, without the secret", err)
+		}
+	})
+}
+
+// An end in the past is a mistake that the API must see. Without an end, the issue would
+// stay snoozed.
+func TestZeroTimeIsSent(t *testing.T) {
+	inTime(t, func(t *testing.T) {
+		tenant := newTenant(t, answer(200, `{"id":"issue-1"}`))
+
+		if _, err := tenant.client(t).Issues.Snooze(t.Context(), "issue-1", &subimage.IssueSnoozeParams{Until: new(time.Time)}); err != nil {
+			t.Fatal(err)
+		}
+
+		if got, want := tenant.received()[0].body, `{"until":"0001-01-01T00:00:00Z"}`; got != want {
+			t.Errorf("sent %s, want %s", got, want)
+		}
+	})
+}
+
+// Filters belong in the path of Do. As a body, they must not become one field without a name.
+func TestDoSendsFieldsWithoutAJSONName(t *testing.T) {
+	inTime(t, func(t *testing.T) {
+		tenant := newTenant(t, answer(200, `{}`))
+
+		if err := tenant.client(t).Do(t.Context(), "POST", "/api/things", &subimage.AuditEventListParams{Limit: 5, Cursor: "a"}, nil); err != nil {
+			t.Fatal(err)
+		}
+
+		if got := tenant.received()[0].body; !strings.Contains(got, `"Limit":5`) || !strings.Contains(got, `"Cursor":"a"`) {
+			t.Errorf("sent %s, want both fields by their names", got)
+		}
+	})
+}
+
+func TestNilOptionIsIgnored(t *testing.T) {
+	inTime(t, func(t *testing.T) {
+		if _, err := newTenant(t, answer(200, `{"issue":{"id":"issue-1"}}`)).client(t).Issues.Get(t.Context(), "issue-1", nil); err != nil {
+			t.Error(err)
+		}
+	})
+}
+
+// Without this, a delete that a proxy answered would look done.
+func TestAnswerWithoutAMessageIsAnError(t *testing.T) {
+	inTime(t, func(t *testing.T) {
+		tenant := newTenant(t, answer(200, `{"status":"queued"}`), answer(200, `{"message":"Deleted"}`))
+		client := tenant.client(t)
+
+		if err := client.Credentials.Delete(t.Context(), "cred-1"); err == nil || !subimage.MayHaveApplied(err) {
+			t.Errorf("err = %v, want an error that says that the delete may have worked", err)
+		}
+		if err := client.Credentials.Delete(t.Context(), "cred-1"); err != nil {
+			t.Error(err)
 		}
 	})
 }
 
 // Something else can answer in JSON too. Its answer must not look like an empty item.
 func TestAnswerWithoutTheItemIsAnError(t *testing.T) {
-	for _, body := range []string{`{}`, `{"status":"queued"}`, `{"name":"Example"}`, `null`} {
+	for _, body := range []string{`{}`, `{"status":"queued"}`, `{"name":"Example"}`, `{"scope_id":null}`, `null`} {
 		t.Run(body, func(t *testing.T) {
 			inTime(t, func(t *testing.T) {
 				tenant := newTenant(t, answer(202, body), answer(202, body))
@@ -347,7 +413,7 @@ func TestAnswerWithoutAnythingFromTheSpecificationIsAnError(t *testing.T) {
 
 func TestAnswerThatCanBeEmpty(t *testing.T) {
 	inTime(t, func(t *testing.T) {
-		client := newTenant(t, answer(200, `{}`), answer(200, `{"status":"queued"}`)).client(t)
+		client := newTenant(t, answer(200, `{ }`), answer(200, `{"status":"queued"}`)).client(t)
 
 		if _, err := client.Settings.GetAI(t.Context()); err != nil {
 			t.Error(err)

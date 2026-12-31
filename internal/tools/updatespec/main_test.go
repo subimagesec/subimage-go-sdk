@@ -64,15 +64,17 @@ func TestSpecificationHasNoDeprecatedOperations(t *testing.T) {
 // Such a specification would generate a client without any calls.
 func TestSpecificationWithoutOperationsIsRefused(t *testing.T) {
 	from, to := filepath.Join(t.TempDir(), "from.json"), filepath.Join(t.TempDir(), "to.json")
-	if err := os.WriteFile(from, []byte(`{"paths": {"/api/issues": {"get": {"deprecated": true}}}}`), 0o600); err != nil {
-		t.Fatal(err)
+	for path, content := range map[string]string{from: `{"paths": {"/api/issues": {"get": {"deprecated": true}}}}`, to: "old"} {
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	if err := run(from, to); err == nil {
 		t.Error("the specification was accepted")
 	}
-	if _, err := os.Stat(to); err == nil {
-		t.Error("the old specification was overwritten")
+	if kept, err := os.ReadFile(to); err != nil || string(kept) != "old" {
+		t.Errorf("the old specification is now %q, with the error %v", kept, err)
 	}
 }
 

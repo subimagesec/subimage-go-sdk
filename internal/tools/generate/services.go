@@ -17,8 +17,8 @@ type call struct {
 	paramsAre string // What the type of params is, or empty without params.
 	response  *schema
 	accept    string
-	// answerID is the field with the ID of the item in the response, if it's an item.
-	answerID string
+	// answerText is a text that is always in the response: the ID of an item, or a message.
+	answerText string
 	// mayBeEmpty is for a response without a field that is always there.
 	mayBeEmpty bool
 }
@@ -86,11 +86,7 @@ func (g *generator) describe(m *method, o *operation) *call {
 	optional := 0
 	for _, parameter := range o.Parameters {
 		place := m.operationID + "." + parameter.Name
-		argument := g.names.unexported(parameter.Name)
-		if named, ok := g.names.fields[place]; ok && !isExported(named.name) {
-			argument = named.name
-			g.names.use("field", place)
-		}
+		argument := g.argument(o, parameter)
 		switch parameter.In {
 		case "path":
 			c.ids = append(c.ids, argument)
@@ -158,14 +154,18 @@ func (g *generator) describe(m *method, o *operation) *call {
 		answer := g.schema(name)
 		c.mayBeEmpty = len(answer.Required) == 0
 		for _, property := range answer.Required {
-			if g.names.field(name+"."+property, property).name == "ID" {
-				c.answerID = property
+			isID := g.names.field(name+"."+property, property).name == "ID"
+			if isID && answer.Properties[property].Type == "string" || g.names.types[name] == "-" && property == "message" {
+				c.answerText = property
 			}
 		}
 		for _, property := range sortedKeys(answer.Properties) {
 			if g.names.types[name] == "-" && !slices.Contains(messageFields, property) {
 				g.fail("[types] has no type for %s, but it has the field %s", name, property)
 			}
+		}
+		if g.names.types[name] == "-" && c.answerText == "" {
+			g.fail("[types] has no type for %s, but it doesn't always have a message", name)
 		}
 	}
 	return c
@@ -174,9 +174,18 @@ func (g *generator) describe(m *method, o *operation) *call {
 // messageFields are the ones of a response that says nothing but that the call worked.
 var messageFields = []string{"success", "message", "error"}
 
+func (g *generator) argument(o *operation, p *parameter) string {
+	place := o.ID + "." + p.Name
+	if named, ok := g.names.fields[place]; ok && !isExported(named.name) {
+		g.names.use("field", place)
+		return named.name
+	}
+	return g.names.unexported(p.Name)
+}
+
 func (g *generator) position(o *operation, argument string) int {
 	for _, parameter := range o.Parameters {
-		if parameter.In == "path" && g.names.unexported(parameter.Name) == argument {
+		if parameter.In == "path" && g.argument(o, parameter) == argument {
 			return strings.Index(o.path, "{"+parameter.Name+"}")
 		}
 	}
@@ -251,8 +260,8 @@ func (c *call) literal() string {
 	if c.reads {
 		out.WriteString("onlyReads: true,\n")
 	}
-	if c.answerID != "" {
-		fmt.Fprintf(&out, "answerID: %q,\n", c.answerID)
+	if c.answerText != "" {
+		fmt.Fprintf(&out, "answerText: %q,\n", c.answerText)
 	}
 	if c.mayBeEmpty {
 		out.WriteString("mayBeEmpty: true,\n")
@@ -340,7 +349,7 @@ func (g *generator) callCode(c *call, written map[string]string) string {
 	case c.response.Ref == "":
 		g.fail("the generator doesn't support the response of %s", c.operationID)
 	case g.typeName(c.response.refName()) == "-":
-		fmt.Fprintf(&out, "%serror {\nreturn s.sender.do(ctx, %s, %s, nil, options)\n}\n\n", signature, c.literal(), body)
+		fmt.Fprintf(&out, "%serror {\nreturn tell(ctx, s.sender, %s, %s, options)\n}\n\n", signature, c.literal(), body)
 	case c.showsOnce != "":
 		name := c.response.refName()
 		secret := g.names.field(name+"."+c.showsOnce, c.showsOnce).name
@@ -353,11 +362,28 @@ func (g *generator) callCode(c *call, written map[string]string) string {
 	return out.String()
 }
 
+// fitsQuery reports whether the SDK can write a value in a query: a text, an integer, a
+// boolean, or a list of them.
+func (g *generator) fitsQuery(s *schema) bool {
+	variants, _ := s.split()
+	if len(variants) != 1 {
+		return false
+	}
+	value := variants[0]
+	if value.Type == "array" {
+		value = value.Items
+	}
+	if name := value.refName(); name != "" {
+		value = g.schema(name)
+	}
+	return slices.Contains([]string{"string", "integer", "boolean"}, value.Type)
+}
+
 // zeroMeansSomething reports whether 0 is allowed and isn't what the API uses anyway.
 func zeroMeansSomething(s *schema) bool {
 	variants, _ := s.split()
-	minimum := variants[0].Minimum
-	return (minimum == nil || minimum == 0.0) && s.Default != 0.0
+	minimum, limited := variants[0].Minimum.(float64)
+	return (!limited || minimum <= 0) && s.Default != 0.0
 }
 
 func maximum(s *schema) int {
@@ -413,15 +439,11 @@ func (g *generator) queryType(c *call) string {
 		}
 		goType, _ := g.goType(c.operationID+"."+parameter.Name, parameter.Schema)
 		isPosition := isPaged && (parameter.Name == "limit" || parameter.Name == "offset")
-		switch strings.TrimPrefix(goType, "[]") {
-		case "bool":
-			goType = "*bool"
-		case "int":
-			if !isPosition && zeroMeansSomething(parameter.Schema) {
-				goType = "*int"
-			}
-		case "float64", "int64", "any", "Secret":
+		switch {
+		case !g.fitsQuery(parameter.Schema):
 			g.fail("the generator doesn't support %s, a query parameter of the type %s", c.operationID+"."+parameter.Name, goType)
+		case goType == "bool", goType == "int" && !isPosition && zeroMeansSomething(parameter.Schema):
+			goType = "*" + goType
 		}
 		text := parameter.Description + defaultText(parameter.Schema, true)
 		if isPaged && parameter.Name == "limit" {

@@ -23,8 +23,10 @@
 //	scope, err := client.Scopes.Get(ctx, "scope-1")
 //
 // An optional field of a request has a pointer type if its zero value means something.
-// Set it with new, such as new(false). In an update, a [Nullable] field is left as it is
-// unless you set it to [Value] or [Null].
+// Set it with new, such as new(false).
+//
+// An update keeps the fields that you leave out, unless its documentation says that it
+// replaces them. To clear a [Nullable] field, set it to [Null].
 //
 // # Lists
 //
@@ -38,7 +40,7 @@
 //	}
 //
 // [Collect] turns a list into a slice. For each such method, one that ends with Page
-// reads a single page, with the total.
+// reads a single page, with the total if Subimage knows it.
 //
 // # New values
 //

@@ -127,7 +127,6 @@ func (e *Error) readDetails(raw json.RawMessage, secrets []string) {
 	if unmarshal(raw, &details) != nil || details == nil {
 		return
 	}
-	details, _ = redactAll(details, secrets).(map[string]any)
 	for _, key := range []string{"errors", "validation_errors"} {
 		found, _ := details[key].([]any)
 		for _, item := range found {
@@ -147,15 +146,17 @@ func (e *Error) readDetails(raw json.RawMessage, secrets []string) {
 		}
 	}
 	e.Replacement, _ = details["replacement"].(string)
-	e.Details, _ = json.Marshal(details)
+	for i, field := range e.Fields {
+		e.Fields[i] = FieldError{Path: redact(field.Path, secrets), Message: redact(field.Message, secrets)}
+	}
+	e.Details, _ = json.Marshal(redactAll(details, secrets))
 }
 
 func redact(text string, secrets []string) string {
 	// One secret can be a part of another.
 	slices.SortFunc(secrets, func(a, b string) int { return len(b) - len(a) })
 	for _, secret := range secrets {
-		// A shorter one would also match in ordinary words.
-		if len(secret) >= 4 {
+		if secret != "" {
 			text = strings.ReplaceAll(text, secret, redacted)
 		}
 	}
@@ -172,9 +173,11 @@ func redactAll(value any, secrets []string) any {
 			value[i] = redactAll(value[i], secrets)
 		}
 	case map[string]any:
-		for key := range value {
-			value[key] = redactAll(value[key], secrets)
+		safe := make(map[string]any, len(value))
+		for key, item := range value {
+			safe[redact(key, secrets)] = redactAll(item, secrets)
 		}
+		return safe
 	}
 	return value
 }

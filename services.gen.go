@@ -132,7 +132,7 @@ func (s *ActionItemsService) Get(ctx context.Context, serviceImage string, optio
 		method:     "GET",
 		template:   "/api/vulnerabilities/action-items/{service_image}",
 		ids:        []string{serviceImage},
-		answerID:   "id",
+		answerText: "id",
 		takesScope: true,
 	}, nil, options)
 }
@@ -310,30 +310,31 @@ func (s *AttackPathScenariosService) ListPage(ctx context.Context, options ...Re
 // Required role: member
 func (s *AttackPathScenariosService) Create(ctx context.Context, params *AttackPathScenarioParams, options ...RequestOption) (*AttackPathScenario, error) {
 	return call[AttackPathScenario](ctx, s.sender, operation{
-		method:   "POST",
-		template: "/api/attack-paths/scenarios",
-		answerID: "id",
-		takesKey: true,
+		method:     "POST",
+		template:   "/api/attack-paths/scenarios",
+		answerText: "id",
+		takesKey:   true,
 	}, cmp.Or(params, new(AttackPathScenarioParams)), options)
 }
 
 // Get one persistent attack-path scenario. Required role: viewer
 func (s *AttackPathScenariosService) Get(ctx context.Context, scenarioID string, options ...RequestOption) (*AttackPathScenario, error) {
 	return call[AttackPathScenario](ctx, s.sender, operation{
-		method:   "GET",
-		template: "/api/attack-paths/scenarios/{scenario_id}",
-		ids:      []string{scenarioID},
-		answerID: "id",
+		method:     "GET",
+		template:   "/api/attack-paths/scenarios/{scenario_id}",
+		ids:        []string{scenarioID},
+		answerText: "id",
 	}, nil, options)
 }
 
 // Delete a persistent attack-path scenario. Required role: member
 func (s *AttackPathScenariosService) Delete(ctx context.Context, scenarioID string, options ...RequestOption) error {
-	return s.sender.do(ctx, operation{
-		method:   "DELETE",
-		template: "/api/attack-paths/scenarios/{scenario_id}",
-		ids:      []string{scenarioID},
-	}, nil, nil, options)
+	return tell(ctx, s.sender, operation{
+		method:     "DELETE",
+		template:   "/api/attack-paths/scenarios/{scenario_id}",
+		ids:        []string{scenarioID},
+		answerText: "message",
+	}, nil, options)
 }
 
 // Preview: Compute the attack path that a scenario opens, without creating the
@@ -427,7 +428,7 @@ func (s *AttackPathsService) Get(ctx context.Context, attackPathID string, optio
 		method:     "GET",
 		template:   "/api/attack-paths/{attack_path_id}",
 		ids:        []string{attackPathID},
-		answerID:   "id",
+		answerText: "id",
 		takesScope: true,
 	}, nil, options)
 }
@@ -534,10 +535,10 @@ func (s *ConfigurationRunsService) ListPage(ctx context.Context, configurationID
 // Required role: viewer
 func (s *ConfigurationRunsService) Get(ctx context.Context, configurationID, runID string, options ...RequestOption) (*ConfigurationRun, error) {
 	return call[ConfigurationRun](ctx, s.sender, operation{
-		method:   "GET",
-		template: "/api/configurations/{configuration_id}/runs/{run_id}",
-		ids:      []string{configurationID, runID},
-		answerID: "run_id",
+		method:     "GET",
+		template:   "/api/configurations/{configuration_id}/runs/{run_id}",
+		ids:        []string{configurationID, runID},
+		answerText: "run_id",
 	}, nil, options)
 }
 
@@ -596,10 +597,10 @@ func (s *ConfigurationTypesService) ListPage(ctx context.Context, options ...Req
 // Required role: viewer
 func (s *ConfigurationTypesService) GetForm(ctx context.Context, typeID string, options ...RequestOption) (*ConfigurationTypeForm, error) {
 	return call[ConfigurationTypeForm](ctx, s.sender, operation{
-		method:   "GET",
-		template: "/api/configurations/types/{type_id}/form",
-		ids:      []string{typeID},
-		answerID: "id",
+		method:     "GET",
+		template:   "/api/configurations/types/{type_id}/form",
+		ids:        []string{typeID},
+		answerText: "id",
 	}, nil, options)
 }
 
@@ -616,10 +617,10 @@ func (s *ConfigurationTypesService) GetForm(ctx context.Context, typeID string, 
 // the wave. A scan has nothing to read.
 func (s *ConfigurationTypesService) StartRuns(ctx context.Context, typeID string, options ...RequestOption) (*Wave, error) {
 	return call[Wave](ctx, s.sender, operation{
-		method:   "POST",
-		template: "/api/configurations/types/{type_id}/runs",
-		ids:      []string{typeID},
-		answerID: "wave_id",
+		method:     "POST",
+		template:   "/api/configurations/types/{type_id}/runs",
+		ids:        []string{typeID},
+		answerText: "wave_id",
 	}, nil, options)
 }
 
@@ -666,10 +667,10 @@ func (s *ConfigurationsService) ListPage(ctx context.Context, params *Configurat
 // Required role: admin
 func (s *ConfigurationsService) Create(ctx context.Context, params *ConfigurationCreateParams, options ...RequestOption) (*Configuration, error) {
 	return call[Configuration](ctx, s.sender, operation{
-		method:   "POST",
-		template: "/api/configurations",
-		answerID: "configuration_id",
-		takesKey: true,
+		method:     "POST",
+		template:   "/api/configurations",
+		answerText: "configuration_id",
+		takesKey:   true,
 	}, cmp.Or(params, new(ConfigurationCreateParams)), options)
 }
 
@@ -678,10 +679,10 @@ func (s *ConfigurationsService) Create(ctx context.Context, params *Configuratio
 // Required role: viewer
 func (s *ConfigurationsService) Get(ctx context.Context, configurationID string, options ...RequestOption) (*Configuration, error) {
 	return call[Configuration](ctx, s.sender, operation{
-		method:   "GET",
-		template: "/api/configurations/{configuration_id}",
-		ids:      []string{configurationID},
-		answerID: "configuration_id",
+		method:     "GET",
+		template:   "/api/configurations/{configuration_id}",
+		ids:        []string{configurationID},
+		answerText: "configuration_id",
 	}, nil, options)
 }
 
@@ -691,10 +692,10 @@ func (s *ConfigurationsService) Get(ctx context.Context, configurationID string,
 // Required role: admin
 func (s *ConfigurationsService) Update(ctx context.Context, configurationID string, params *ConfigurationUpdateParams, options ...RequestOption) (*Configuration, error) {
 	return call[Configuration](ctx, s.sender, operation{
-		method:   "PATCH",
-		template: "/api/configurations/{configuration_id}",
-		ids:      []string{configurationID},
-		answerID: "configuration_id",
+		method:     "PATCH",
+		template:   "/api/configurations/{configuration_id}",
+		ids:        []string{configurationID},
+		answerText: "configuration_id",
 	}, cmp.Or(params, new(ConfigurationUpdateParams)), options)
 }
 
@@ -705,10 +706,10 @@ func (s *ConfigurationsService) Update(ctx context.Context, configurationID stri
 // Required role: admin
 func (s *ConfigurationsService) Replace(ctx context.Context, configurationID string, params *ConfigurationReplaceParams, options ...RequestOption) (*Configuration, error) {
 	return call[Configuration](ctx, s.sender, operation{
-		method:   "PUT",
-		template: "/api/configurations/{configuration_id}",
-		ids:      []string{configurationID},
-		answerID: "configuration_id",
+		method:     "PUT",
+		template:   "/api/configurations/{configuration_id}",
+		ids:        []string{configurationID},
+		answerText: "configuration_id",
 	}, cmp.Or(params, new(ConfigurationReplaceParams)), options)
 }
 
@@ -725,12 +726,13 @@ type ConfigurationDeleteParams struct {
 //
 // Required role: admin
 func (s *ConfigurationsService) Delete(ctx context.Context, configurationID string, params *ConfigurationDeleteParams, options ...RequestOption) error {
-	return s.sender.do(ctx, operation{
-		method:   "DELETE",
-		template: "/api/configurations/{configuration_id}",
-		ids:      []string{configurationID},
-		params:   params,
-	}, nil, nil, options)
+	return tell(ctx, s.sender, operation{
+		method:     "DELETE",
+		template:   "/api/configurations/{configuration_id}",
+		ids:        []string{configurationID},
+		params:     params,
+		answerText: "message",
+	}, nil, options)
 }
 
 // SetEnabled: Turn an ingestion configuration on or off. A disabled configuration keeps
@@ -741,10 +743,10 @@ func (s *ConfigurationsService) Delete(ctx context.Context, configurationID stri
 // Required role: admin
 func (s *ConfigurationsService) SetEnabled(ctx context.Context, configurationID string, params *ConfigurationSetEnabledParams, options ...RequestOption) (*Configuration, error) {
 	return call[Configuration](ctx, s.sender, operation{
-		method:   "PUT",
-		template: "/api/configurations/{configuration_id}/enabled",
-		ids:      []string{configurationID},
-		answerID: "configuration_id",
+		method:     "PUT",
+		template:   "/api/configurations/{configuration_id}/enabled",
+		ids:        []string{configurationID},
+		answerText: "configuration_id",
 	}, cmp.Or(params, new(ConfigurationSetEnabledParams)), options)
 }
 
@@ -755,10 +757,10 @@ func (s *ConfigurationsService) SetEnabled(ctx context.Context, configurationID 
 // Required role: admin
 func (s *ConfigurationsService) BindCredential(ctx context.Context, configurationID, slot string, params *ConfigurationBindCredentialParams, options ...RequestOption) (*Configuration, error) {
 	return call[Configuration](ctx, s.sender, operation{
-		method:   "PUT",
-		template: "/api/configurations/{configuration_id}/bindings/{slot}",
-		ids:      []string{configurationID, slot},
-		answerID: "configuration_id",
+		method:     "PUT",
+		template:   "/api/configurations/{configuration_id}/bindings/{slot}",
+		ids:        []string{configurationID, slot},
+		answerText: "configuration_id",
 	}, cmp.Or(params, new(ConfigurationBindCredentialParams)), options)
 }
 
@@ -770,10 +772,10 @@ func (s *ConfigurationsService) BindCredential(ctx context.Context, configuratio
 // Required role: admin
 func (s *ConfigurationsService) SetTrigger(ctx context.Context, configurationID, typeID string, params *ConfigurationSetTriggerParams, options ...RequestOption) (*Configuration, error) {
 	return call[Configuration](ctx, s.sender, operation{
-		method:   "PUT",
-		template: "/api/configurations/{configuration_id}/triggers/{type_id}",
-		ids:      []string{configurationID, typeID},
-		answerID: "configuration_id",
+		method:     "PUT",
+		template:   "/api/configurations/{configuration_id}/triggers/{type_id}",
+		ids:        []string{configurationID, typeID},
+		answerText: "configuration_id",
 	}, cmp.Or(params, new(ConfigurationSetTriggerParams)), options)
 }
 
@@ -936,10 +938,10 @@ func (s *CredentialsService) ListPage(ctx context.Context, params *CredentialLis
 // Required role: admin
 func (s *CredentialsService) Create(ctx context.Context, params *CredentialCreateParams, options ...RequestOption) (*Credential, error) {
 	return call[Credential](ctx, s.sender, operation{
-		method:   "POST",
-		template: "/api/credentials",
-		answerID: "credential_id",
-		takesKey: true,
+		method:     "POST",
+		template:   "/api/credentials",
+		answerText: "credential_id",
+		takesKey:   true,
 	}, cmp.Or(params, new(CredentialCreateParams)), options)
 }
 
@@ -948,10 +950,10 @@ func (s *CredentialsService) Create(ctx context.Context, params *CredentialCreat
 // Required role: viewer
 func (s *CredentialsService) Get(ctx context.Context, credentialID string, options ...RequestOption) (*Credential, error) {
 	return call[Credential](ctx, s.sender, operation{
-		method:   "GET",
-		template: "/api/credentials/{credential_id}",
-		ids:      []string{credentialID},
-		answerID: "credential_id",
+		method:     "GET",
+		template:   "/api/credentials/{credential_id}",
+		ids:        []string{credentialID},
+		answerText: "credential_id",
 	}, nil, options)
 }
 
@@ -963,10 +965,10 @@ func (s *CredentialsService) Get(ctx context.Context, credentialID string, optio
 // Required role: admin
 func (s *CredentialsService) Update(ctx context.Context, credentialID string, params *CredentialUpdateParams, options ...RequestOption) (*Credential, error) {
 	return call[Credential](ctx, s.sender, operation{
-		method:   "PATCH",
-		template: "/api/credentials/{credential_id}",
-		ids:      []string{credentialID},
-		answerID: "credential_id",
+		method:     "PATCH",
+		template:   "/api/credentials/{credential_id}",
+		ids:        []string{credentialID},
+		answerText: "credential_id",
 	}, cmp.Or(params, new(CredentialUpdateParams)), options)
 }
 
@@ -978,10 +980,10 @@ func (s *CredentialsService) Update(ctx context.Context, credentialID string, pa
 // Required role: admin
 func (s *CredentialsService) Replace(ctx context.Context, credentialID string, params *CredentialReplaceParams, options ...RequestOption) (*Credential, error) {
 	return call[Credential](ctx, s.sender, operation{
-		method:   "PUT",
-		template: "/api/credentials/{credential_id}",
-		ids:      []string{credentialID},
-		answerID: "credential_id",
+		method:     "PUT",
+		template:   "/api/credentials/{credential_id}",
+		ids:        []string{credentialID},
+		answerText: "credential_id",
 	}, cmp.Or(params, new(CredentialReplaceParams)), options)
 }
 
@@ -991,11 +993,12 @@ func (s *CredentialsService) Replace(ctx context.Context, credentialID string, p
 //
 // Required role: admin
 func (s *CredentialsService) Delete(ctx context.Context, credentialID string, options ...RequestOption) error {
-	return s.sender.do(ctx, operation{
-		method:   "DELETE",
-		template: "/api/credentials/{credential_id}",
-		ids:      []string{credentialID},
-	}, nil, nil, options)
+	return tell(ctx, s.sender, operation{
+		method:     "DELETE",
+		template:   "/api/credentials/{credential_id}",
+		ids:        []string{credentialID},
+		answerText: "message",
+	}, nil, options)
 }
 
 // Verify a credential again with its provider and store what it grants now. A provider
@@ -1006,10 +1009,10 @@ func (s *CredentialsService) Delete(ctx context.Context, credentialID string, op
 // Required role: admin
 func (s *CredentialsService) Verify(ctx context.Context, credentialID string, options ...RequestOption) (*Credential, error) {
 	return call[Credential](ctx, s.sender, operation{
-		method:   "POST",
-		template: "/api/credentials/{credential_id}/verify",
-		ids:      []string{credentialID},
-		answerID: "credential_id",
+		method:     "POST",
+		template:   "/api/credentials/{credential_id}/verify",
+		ids:        []string{credentialID},
+		answerText: "credential_id",
 	}, nil, options)
 }
 
@@ -1042,10 +1045,10 @@ func (s *CredentialsService) ListDependentsPage(ctx context.Context, credentialI
 // Required role: admin
 func (s *CredentialsService) RemoveInstallation(ctx context.Context, credentialID, installationID string, options ...RequestOption) (*Credential, error) {
 	return call[Credential](ctx, s.sender, operation{
-		method:   "DELETE",
-		template: "/api/credentials/{credential_id}/installations/{installation_id}",
-		ids:      []string{credentialID, installationID},
-		answerID: "credential_id",
+		method:     "DELETE",
+		template:   "/api/credentials/{credential_id}/installations/{installation_id}",
+		ids:        []string{credentialID, installationID},
+		answerText: "credential_id",
 	}, nil, options)
 }
 
@@ -1057,9 +1060,9 @@ type CustomRulesService struct{ sender *sender }
 // Required role: operator
 func (s *CustomRulesService) Create(ctx context.Context, params *CustomRuleParams, options ...RequestOption) (*CustomRule, error) {
 	return call[CustomRule](ctx, s.sender, operation{
-		method:   "POST",
-		template: "/api/findings/custom-rules",
-		answerID: "id",
+		method:     "POST",
+		template:   "/api/findings/custom-rules",
+		answerText: "id",
 	}, cmp.Or(params, new(CustomRuleParams)), options)
 }
 
@@ -1068,22 +1071,24 @@ func (s *CustomRulesService) Create(ctx context.Context, params *CustomRuleParam
 // Required role: viewer
 func (s *CustomRulesService) Get(ctx context.Context, ruleID string, options ...RequestOption) (*CustomRule, error) {
 	return call[CustomRule](ctx, s.sender, operation{
-		method:   "GET",
-		template: "/api/findings/custom-rules/{rule_id}",
-		ids:      []string{ruleID},
-		answerID: "id",
+		method:     "GET",
+		template:   "/api/findings/custom-rules/{rule_id}",
+		ids:        []string{ruleID},
+		answerText: "id",
 	}, nil, options)
 }
 
 // Update a custom Rule definition.
 //
 // Required role: operator
+//
+// It replaces the whole rule: a field that you leave out returns to its default.
 func (s *CustomRulesService) Update(ctx context.Context, ruleID string, params *CustomRuleParams, options ...RequestOption) (*CustomRule, error) {
 	return call[CustomRule](ctx, s.sender, operation{
-		method:   "PUT",
-		template: "/api/findings/custom-rules/{rule_id}",
-		ids:      []string{ruleID},
-		answerID: "id",
+		method:     "PUT",
+		template:   "/api/findings/custom-rules/{rule_id}",
+		ids:        []string{ruleID},
+		answerText: "id",
 	}, cmp.Or(params, new(CustomRuleParams)), options)
 }
 
@@ -1094,10 +1099,10 @@ func (s *CustomRulesService) Update(ctx context.Context, ruleID string, params *
 // Required role: operator
 func (s *CustomRulesService) Delete(ctx context.Context, ruleID string, options ...RequestOption) (*CustomRuleDeletion, error) {
 	return call[CustomRuleDeletion](ctx, s.sender, operation{
-		method:   "DELETE",
-		template: "/api/findings/custom-rules/{rule_id}",
-		ids:      []string{ruleID},
-		answerID: "id",
+		method:     "DELETE",
+		template:   "/api/findings/custom-rules/{rule_id}",
+		ids:        []string{ruleID},
+		answerText: "id",
 	}, nil, options)
 }
 
@@ -1249,10 +1254,10 @@ func (s *DerivedJobsService) ListChainsPage(ctx context.Context, params *Derived
 // Required role: viewer
 func (s *DerivedJobsService) GetChain(ctx context.Context, waveID string, options ...RequestOption) (*DerivedChain, error) {
 	return call[DerivedChain](ctx, s.sender, operation{
-		method:   "GET",
-		template: "/api/derived-jobs/chains/{wave_id}",
-		ids:      []string{waveID},
-		answerID: "wave_id",
+		method:     "GET",
+		template:   "/api/derived-jobs/chains/{wave_id}",
+		ids:        []string{waveID},
+		answerText: "wave_id",
 	}, nil, options)
 }
 
@@ -1312,10 +1317,10 @@ func (s *DestinationRoutesService) ListPage(ctx context.Context, params *Destina
 // Required role: operator
 func (s *DestinationRoutesService) Create(ctx context.Context, params *DestinationRouteCreateParams, options ...RequestOption) (*DestinationRoute, error) {
 	return call[DestinationRoute](ctx, s.sender, operation{
-		method:   "POST",
-		template: "/api/destinations/routes",
-		answerID: "route_id",
-		takesKey: true,
+		method:     "POST",
+		template:   "/api/destinations/routes",
+		answerText: "route_id",
+		takesKey:   true,
 	}, cmp.Or(params, new(DestinationRouteCreateParams)), options)
 }
 
@@ -1324,10 +1329,10 @@ func (s *DestinationRoutesService) Create(ctx context.Context, params *Destinati
 // Required role: operator
 func (s *DestinationRoutesService) Get(ctx context.Context, routeID string, options ...RequestOption) (*DestinationRoute, error) {
 	return call[DestinationRoute](ctx, s.sender, operation{
-		method:   "GET",
-		template: "/api/destinations/routes/{route_id}",
-		ids:      []string{routeID},
-		answerID: "route_id",
+		method:     "GET",
+		template:   "/api/destinations/routes/{route_id}",
+		ids:        []string{routeID},
+		answerText: "route_id",
 	}, nil, options)
 }
 
@@ -1336,10 +1341,10 @@ func (s *DestinationRoutesService) Get(ctx context.Context, routeID string, opti
 // Required role: operator
 func (s *DestinationRoutesService) Update(ctx context.Context, routeID string, params *DestinationRouteUpdateParams, options ...RequestOption) (*DestinationRoute, error) {
 	return call[DestinationRoute](ctx, s.sender, operation{
-		method:   "PATCH",
-		template: "/api/destinations/routes/{route_id}",
-		ids:      []string{routeID},
-		answerID: "route_id",
+		method:     "PATCH",
+		template:   "/api/destinations/routes/{route_id}",
+		ids:        []string{routeID},
+		answerText: "route_id",
 	}, cmp.Or(params, new(DestinationRouteUpdateParams)), options)
 }
 
@@ -1347,11 +1352,12 @@ func (s *DestinationRoutesService) Update(ctx context.Context, routeID string, p
 //
 // Required role: operator
 func (s *DestinationRoutesService) Delete(ctx context.Context, routeID string, options ...RequestOption) error {
-	return s.sender.do(ctx, operation{
-		method:   "DELETE",
-		template: "/api/destinations/routes/{route_id}",
-		ids:      []string{routeID},
-	}, nil, nil, options)
+	return tell(ctx, s.sender, operation{
+		method:     "DELETE",
+		template:   "/api/destinations/routes/{route_id}",
+		ids:        []string{routeID},
+		answerText: "message",
+	}, nil, options)
 }
 
 // FindingsService is the Findings field of a [Client].
@@ -1456,11 +1462,12 @@ func (s *FindingsService) Accept(ctx context.Context, ruleID, findingID string, 
 //
 // Required role: operator
 func (s *FindingsService) EndAcceptance(ctx context.Context, ruleID, findingID string, options ...RequestOption) error {
-	return s.sender.do(ctx, operation{
-		method:   "DELETE",
-		template: "/api/findings/details/{rule_id}/results/{finding_id}/acceptance",
-		ids:      []string{ruleID, findingID},
-	}, nil, nil, options)
+	return tell(ctx, s.sender, operation{
+		method:     "DELETE",
+		template:   "/api/findings/details/{rule_id}/results/{finding_id}/acceptance",
+		ids:        []string{ruleID, findingID},
+		answerText: "message",
+	}, nil, options)
 }
 
 // SetAcceptances: Accept the risk of several findings of a rule, or end their
@@ -1531,10 +1538,10 @@ func (s *FrameworksService) ListPage(ctx context.Context, params *FrameworkListP
 // Required role: viewer
 func (s *FrameworksService) Get(ctx context.Context, frameworkID string, options ...RequestOption) (*Framework, error) {
 	return call[Framework](ctx, s.sender, operation{
-		method:   "GET",
-		template: "/api/findings/frameworks/{framework_id}",
-		ids:      []string{frameworkID},
-		answerID: "id",
+		method:     "GET",
+		template:   "/api/findings/frameworks/{framework_id}",
+		ids:        []string{frameworkID},
+		answerText: "id",
 	}, nil, options)
 }
 
@@ -1543,10 +1550,10 @@ func (s *FrameworksService) Get(ctx context.Context, frameworkID string, options
 // Required role: operator
 func (s *FrameworksService) SetStatus(ctx context.Context, frameworkID string, params *FrameworkSetStatusParams, options ...RequestOption) (*Framework, error) {
 	return call[Framework](ctx, s.sender, operation{
-		method:   "PATCH",
-		template: "/api/findings/frameworks/{framework_id}/status",
-		ids:      []string{frameworkID},
-		answerID: "id",
+		method:     "PATCH",
+		template:   "/api/findings/frameworks/{framework_id}/status",
+		ids:        []string{frameworkID},
+		answerText: "id",
 	}, cmp.Or(params, new(FrameworkSetStatusParams)), options)
 }
 
@@ -2251,10 +2258,10 @@ func (s *IssuesService) Dispatch(ctx context.Context, issueID string, params *Is
 // Required role: operator
 func (s *IssuesService) ReplaceOwners(ctx context.Context, issueID string, params *IssueReplaceOwnersParams, options ...RequestOption) (*Issue, error) {
 	return call[Issue](ctx, s.sender, operation{
-		method:   "PUT",
-		template: "/api/issues/{issue_id}/owners",
-		ids:      []string{issueID},
-		answerID: "id",
+		method:     "PUT",
+		template:   "/api/issues/{issue_id}/owners",
+		ids:        []string{issueID},
+		answerText: "id",
 	}, cmp.Or(params, new(IssueReplaceOwnersParams)), options)
 }
 
@@ -2263,10 +2270,10 @@ func (s *IssuesService) ReplaceOwners(ctx context.Context, issueID string, param
 // Required role: operator
 func (s *IssuesService) AddOwner(ctx context.Context, issueID, email string, options ...RequestOption) (*UserRef, error) {
 	return call[UserRef](ctx, s.sender, operation{
-		method:   "PUT",
-		template: "/api/issues/{issue_id}/owners/{email}",
-		ids:      []string{issueID, email},
-		answerID: "id",
+		method:     "PUT",
+		template:   "/api/issues/{issue_id}/owners/{email}",
+		ids:        []string{issueID, email},
+		answerText: "id",
 	}, nil, options)
 }
 
@@ -2275,10 +2282,10 @@ func (s *IssuesService) AddOwner(ctx context.Context, issueID, email string, opt
 // Required role: operator
 func (s *IssuesService) RemoveOwner(ctx context.Context, issueID, email string, options ...RequestOption) (*UserRef, error) {
 	return call[UserRef](ctx, s.sender, operation{
-		method:   "DELETE",
-		template: "/api/issues/{issue_id}/owners/{email}",
-		ids:      []string{issueID, email},
-		answerID: "id",
+		method:     "DELETE",
+		template:   "/api/issues/{issue_id}/owners/{email}",
+		ids:        []string{issueID, email},
+		answerText: "id",
 	}, nil, options)
 }
 
@@ -2290,10 +2297,10 @@ func (s *IssuesService) RemoveOwner(ctx context.Context, issueID, email string, 
 // Required role: operator
 func (s *IssuesService) Snooze(ctx context.Context, issueID string, params *IssueSnoozeParams, options ...RequestOption) (*Issue, error) {
 	return call[Issue](ctx, s.sender, operation{
-		method:   "POST",
-		template: "/api/issues/{issue_id}/snooze",
-		ids:      []string{issueID},
-		answerID: "id",
+		method:     "POST",
+		template:   "/api/issues/{issue_id}/snooze",
+		ids:        []string{issueID},
+		answerText: "id",
 	}, cmp.Or(params, new(IssueSnoozeParams)), options)
 }
 
@@ -2302,10 +2309,10 @@ func (s *IssuesService) Snooze(ctx context.Context, issueID string, params *Issu
 // Required role: operator
 func (s *IssuesService) Unsnooze(ctx context.Context, issueID string, options ...RequestOption) (*Issue, error) {
 	return call[Issue](ctx, s.sender, operation{
-		method:   "DELETE",
-		template: "/api/issues/{issue_id}/snooze",
-		ids:      []string{issueID},
-		answerID: "id",
+		method:     "DELETE",
+		template:   "/api/issues/{issue_id}/snooze",
+		ids:        []string{issueID},
+		answerText: "id",
 	}, nil, options)
 }
 
@@ -2317,10 +2324,10 @@ func (s *IssuesService) Unsnooze(ctx context.Context, issueID string, options ..
 // Required role: operator
 func (s *IssuesService) OverrideTriageVector(ctx context.Context, issueID string, params *IssueOverrideTriageVectorParams, options ...RequestOption) (*Issue, error) {
 	return call[Issue](ctx, s.sender, operation{
-		method:   "PUT",
-		template: "/api/issues/{issue_id}/triage-vector",
-		ids:      []string{issueID},
-		answerID: "id",
+		method:     "PUT",
+		template:   "/api/issues/{issue_id}/triage-vector",
+		ids:        []string{issueID},
+		answerText: "id",
 	}, cmp.Or(params, new(IssueOverrideTriageVectorParams)), options)
 }
 
@@ -2367,10 +2374,10 @@ func (s *M2MApplicationsService) ListPage(ctx context.Context, params *M2MApplic
 // Required role: admin
 func (s *M2MApplicationsService) Create(ctx context.Context, params *M2MApplicationCreateParams, options ...RequestOption) (*M2MApplication, error) {
 	result, err := call[M2MApplication](ctx, s.sender, operation{
-		method:   "POST",
-		template: "/api/api-keys/applications",
-		answerID: "app_id",
-		takesKey: true,
+		method:     "POST",
+		template:   "/api/api-keys/applications",
+		answerText: "app_id",
+		takesKey:   true,
 	}, cmp.Or(params, new(M2MApplicationCreateParams)), options)
 	if err == nil && result.ClientSecret.IsZero() {
 		err = uncertain{ErrSecretLost}
@@ -2383,10 +2390,10 @@ func (s *M2MApplicationsService) Create(ctx context.Context, params *M2MApplicat
 // Required role: admin
 func (s *M2MApplicationsService) Get(ctx context.Context, appID string, options ...RequestOption) (*M2MApplication, error) {
 	return call[M2MApplication](ctx, s.sender, operation{
-		method:   "GET",
-		template: "/api/api-keys/applications/{app_id}",
-		ids:      []string{appID},
-		answerID: "app_id",
+		method:     "GET",
+		template:   "/api/api-keys/applications/{app_id}",
+		ids:        []string{appID},
+		answerText: "app_id",
 	}, nil, options)
 }
 
@@ -2395,10 +2402,10 @@ func (s *M2MApplicationsService) Get(ctx context.Context, appID string, options 
 // Required role: admin
 func (s *M2MApplicationsService) Update(ctx context.Context, appID string, params *M2MApplicationUpdateParams, options ...RequestOption) (*M2MApplication, error) {
 	return call[M2MApplication](ctx, s.sender, operation{
-		method:   "PUT",
-		template: "/api/api-keys/applications/{app_id}",
-		ids:      []string{appID},
-		answerID: "app_id",
+		method:     "PUT",
+		template:   "/api/api-keys/applications/{app_id}",
+		ids:        []string{appID},
+		answerText: "app_id",
 	}, cmp.Or(params, new(M2MApplicationUpdateParams)), options)
 }
 
@@ -2406,11 +2413,12 @@ func (s *M2MApplicationsService) Update(ctx context.Context, appID string, param
 //
 // Required role: admin
 func (s *M2MApplicationsService) Delete(ctx context.Context, appID string, options ...RequestOption) error {
-	return s.sender.do(ctx, operation{
-		method:   "DELETE",
-		template: "/api/api-keys/applications/{app_id}",
-		ids:      []string{appID},
-	}, nil, nil, options)
+	return tell(ctx, s.sender, operation{
+		method:     "DELETE",
+		template:   "/api/api-keys/applications/{app_id}",
+		ids:        []string{appID},
+		answerText: "message",
+	}, nil, options)
 }
 
 // RotateSecret: Replace the client secret of an M2M application. The response is the
@@ -2419,10 +2427,10 @@ func (s *M2MApplicationsService) Delete(ctx context.Context, appID string, optio
 // Required role: admin
 func (s *M2MApplicationsService) RotateSecret(ctx context.Context, appID string, options ...RequestOption) (*M2MApplication, error) {
 	return call[M2MApplication](ctx, s.sender, operation{
-		method:   "POST",
-		template: "/api/api-keys/applications/{app_id}/rotate",
-		ids:      []string{appID},
-		answerID: "app_id",
+		method:     "POST",
+		template:   "/api/api-keys/applications/{app_id}/rotate",
+		ids:        []string{appID},
+		answerText: "app_id",
 	}, nil, options)
 }
 
@@ -2465,10 +2473,10 @@ func (s *ModelQueriesService) ListPage(ctx context.Context, params *ModelQueryLi
 // Required role: member
 func (s *ModelQueriesService) Get(ctx context.Context, queryID string, options ...RequestOption) (*ModelQuery, error) {
 	return call[ModelQuery](ctx, s.sender, operation{
-		method:   "GET",
-		template: "/api/query/model-queries/{query_id}",
-		ids:      []string{queryID},
-		answerID: "id",
+		method:     "GET",
+		template:   "/api/query/model-queries/{query_id}",
+		ids:        []string{queryID},
+		answerText: "id",
 	}, nil, options)
 }
 
@@ -2476,11 +2484,12 @@ func (s *ModelQueriesService) Get(ctx context.Context, queryID string, options .
 //
 // Required role: admin
 func (s *ModelQueriesService) Delete(ctx context.Context, queryID string, options ...RequestOption) error {
-	return s.sender.do(ctx, operation{
-		method:   "DELETE",
-		template: "/api/query/model-queries/{query_id}",
-		ids:      []string{queryID},
-	}, nil, nil, options)
+	return tell(ctx, s.sender, operation{
+		method:     "DELETE",
+		template:   "/api/query/model-queries/{query_id}",
+		ids:        []string{queryID},
+		answerText: "message",
+	}, nil, options)
 }
 
 // Neo4jUsersService is the Neo4jUsers field of a [Client].
@@ -2540,11 +2549,12 @@ func (s *Neo4jUsersService) Get(ctx context.Context, username string, options ..
 //
 // Required role: member
 func (s *Neo4jUsersService) Delete(ctx context.Context, username string, options ...RequestOption) error {
-	return s.sender.do(ctx, operation{
-		method:   "DELETE",
-		template: "/api/api-keys/neo4j-users/{username}",
-		ids:      []string{username},
-	}, nil, nil, options)
+	return tell(ctx, s.sender, operation{
+		method:     "DELETE",
+		template:   "/api/api-keys/neo4j-users/{username}",
+		ids:        []string{username},
+		answerText: "message",
+	}, nil, options)
 }
 
 // OutpostDevicesService is the OutpostDevices field of a [Client].
@@ -2628,10 +2638,10 @@ func (s *OutpostIdentitiesService) ListPage(ctx context.Context, options ...Requ
 // admin
 func (s *OutpostIdentitiesService) Create(ctx context.Context, params *OutpostIdentityCreateParams, options ...RequestOption) (*OutpostIdentity, error) {
 	return call[OutpostIdentity](ctx, s.sender, operation{
-		method:   "POST",
-		template: "/api/outposts/identities",
-		answerID: "id",
-		takesKey: true,
+		method:     "POST",
+		template:   "/api/outposts/identities",
+		answerText: "id",
+		takesKey:   true,
 	}, cmp.Or(params, new(OutpostIdentityCreateParams)), options)
 }
 
@@ -2640,10 +2650,10 @@ func (s *OutpostIdentitiesService) Create(ctx context.Context, params *OutpostId
 // Required role: viewer
 func (s *OutpostIdentitiesService) Get(ctx context.Context, identityID string, options ...RequestOption) (*OutpostIdentity, error) {
 	return call[OutpostIdentity](ctx, s.sender, operation{
-		method:   "GET",
-		template: "/api/outposts/identities/{identity_id}",
-		ids:      []string{identityID},
-		answerID: "id",
+		method:     "GET",
+		template:   "/api/outposts/identities/{identity_id}",
+		ids:        []string{identityID},
+		answerText: "id",
 	}, nil, options)
 }
 
@@ -2652,11 +2662,12 @@ func (s *OutpostIdentitiesService) Get(ctx context.Context, identityID string, o
 //
 // Required role: admin
 func (s *OutpostIdentitiesService) Delete(ctx context.Context, identityID string, options ...RequestOption) error {
-	return s.sender.do(ctx, operation{
-		method:   "DELETE",
-		template: "/api/outposts/identities/{identity_id}",
-		ids:      []string{identityID},
-	}, nil, nil, options)
+	return tell(ctx, s.sender, operation{
+		method:     "DELETE",
+		template:   "/api/outposts/identities/{identity_id}",
+		ids:        []string{identityID},
+		answerText: "message",
+	}, nil, options)
 }
 
 // OutpostsService is the Outposts field of a [Client].
@@ -2699,10 +2710,10 @@ func (s *OutpostsService) ListPage(ctx context.Context, params *OutpostListParam
 // Required role: admin
 func (s *OutpostsService) Create(ctx context.Context, params *OutpostCreateParams, options ...RequestOption) (*Outpost, error) {
 	return call[Outpost](ctx, s.sender, operation{
-		method:   "POST",
-		template: "/api/configurations/outposts",
-		answerID: "outpost_id",
-		takesKey: true,
+		method:     "POST",
+		template:   "/api/configurations/outposts",
+		answerText: "outpost_id",
+		takesKey:   true,
 	}, cmp.Or(params, new(OutpostCreateParams)), options)
 }
 
@@ -2711,10 +2722,10 @@ func (s *OutpostsService) Create(ctx context.Context, params *OutpostCreateParam
 // Required role: viewer
 func (s *OutpostsService) Get(ctx context.Context, outpostID string, options ...RequestOption) (*Outpost, error) {
 	return call[Outpost](ctx, s.sender, operation{
-		method:   "GET",
-		template: "/api/configurations/outposts/{outpost_id}",
-		ids:      []string{outpostID},
-		answerID: "outpost_id",
+		method:     "GET",
+		template:   "/api/configurations/outposts/{outpost_id}",
+		ids:        []string{outpostID},
+		answerText: "outpost_id",
 	}, nil, options)
 }
 
@@ -2726,10 +2737,10 @@ func (s *OutpostsService) Get(ctx context.Context, outpostID string, options ...
 // Required role: admin
 func (s *OutpostsService) Update(ctx context.Context, outpostID string, params *OutpostUpdateParams, options ...RequestOption) (*Outpost, error) {
 	return call[Outpost](ctx, s.sender, operation{
-		method:   "PUT",
-		template: "/api/configurations/outposts/{outpost_id}",
-		ids:      []string{outpostID},
-		answerID: "outpost_id",
+		method:     "PUT",
+		template:   "/api/configurations/outposts/{outpost_id}",
+		ids:        []string{outpostID},
+		answerText: "outpost_id",
 	}, cmp.Or(params, new(OutpostUpdateParams)), options)
 }
 
@@ -2749,12 +2760,13 @@ type OutpostDeleteParams struct {
 //
 // Required role: admin
 func (s *OutpostsService) Delete(ctx context.Context, outpostID string, params *OutpostDeleteParams, options ...RequestOption) error {
-	return s.sender.do(ctx, operation{
-		method:   "DELETE",
-		template: "/api/configurations/outposts/{outpost_id}",
-		ids:      []string{outpostID},
-		params:   params,
-	}, nil, nil, options)
+	return tell(ctx, s.sender, operation{
+		method:     "DELETE",
+		template:   "/api/configurations/outposts/{outpost_id}",
+		ids:        []string{outpostID},
+		params:     params,
+		answerText: "message",
+	}, nil, options)
 }
 
 // Test the outpost with this hostname, or a -1 to -5 variant of it: report whether its
@@ -2865,10 +2877,10 @@ func (s *OwnerDecisionsService) ListPage(ctx context.Context, params *OwnerDecis
 // Required role: operator
 func (s *OwnerDecisionsService) Create(ctx context.Context, params *OwnerDecisionCreateParams, options ...RequestOption) (*OwnerDecision, error) {
 	return call[OwnerDecision](ctx, s.sender, operation{
-		method:   "POST",
-		template: "/api/ownership/decisions",
-		answerID: "decision_id",
-		takesKey: true,
+		method:     "POST",
+		template:   "/api/ownership/decisions",
+		answerText: "decision_id",
+		takesKey:   true,
 	}, cmp.Or(params, new(OwnerDecisionCreateParams)), options)
 }
 
@@ -2878,10 +2890,10 @@ func (s *OwnerDecisionsService) Create(ctx context.Context, params *OwnerDecisio
 // Required role: viewer
 func (s *OwnerDecisionsService) Get(ctx context.Context, decisionID string, options ...RequestOption) (*OwnerDecision, error) {
 	return call[OwnerDecision](ctx, s.sender, operation{
-		method:   "GET",
-		template: "/api/ownership/decisions/{decision_id}",
-		ids:      []string{decisionID},
-		answerID: "decision_id",
+		method:     "GET",
+		template:   "/api/ownership/decisions/{decision_id}",
+		ids:        []string{decisionID},
+		answerText: "decision_id",
 	}, nil, options)
 }
 
@@ -2891,10 +2903,10 @@ func (s *OwnerDecisionsService) Get(ctx context.Context, decisionID string, opti
 // Required role: operator
 func (s *OwnerDecisionsService) Update(ctx context.Context, decisionID string, params *OwnerDecisionUpdateParams, options ...RequestOption) (*OwnerDecision, error) {
 	return call[OwnerDecision](ctx, s.sender, operation{
-		method:   "PUT",
-		template: "/api/ownership/decisions/{decision_id}",
-		ids:      []string{decisionID},
-		answerID: "decision_id",
+		method:     "PUT",
+		template:   "/api/ownership/decisions/{decision_id}",
+		ids:        []string{decisionID},
+		answerText: "decision_id",
 	}, cmp.Or(params, new(OwnerDecisionUpdateParams)), options)
 }
 
@@ -2903,11 +2915,12 @@ func (s *OwnerDecisionsService) Update(ctx context.Context, decisionID string, p
 //
 // Required role: operator
 func (s *OwnerDecisionsService) Clear(ctx context.Context, decisionID string, options ...RequestOption) error {
-	return s.sender.do(ctx, operation{
-		method:   "DELETE",
-		template: "/api/ownership/decisions/{decision_id}",
-		ids:      []string{decisionID},
-	}, nil, nil, options)
+	return tell(ctx, s.sender, operation{
+		method:     "DELETE",
+		template:   "/api/ownership/decisions/{decision_id}",
+		ids:        []string{decisionID},
+		answerText: "message",
+	}, nil, options)
 }
 
 // OwnerDecisionListEventsParams has optional parameters. A field with its zero value isn't sent.
@@ -2984,10 +2997,10 @@ func (s *OwnerExclusionsService) ListPage(ctx context.Context, params *OwnerExcl
 // Required role: operator
 func (s *OwnerExclusionsService) Create(ctx context.Context, params *OwnerExclusionCreateParams, options ...RequestOption) (*OwnerExclusion, error) {
 	return call[OwnerExclusion](ctx, s.sender, operation{
-		method:   "POST",
-		template: "/api/ownership/exclusions",
-		answerID: "exclusion_id",
-		takesKey: true,
+		method:     "POST",
+		template:   "/api/ownership/exclusions",
+		answerText: "exclusion_id",
+		takesKey:   true,
 	}, cmp.Or(params, new(OwnerExclusionCreateParams)), options)
 }
 
@@ -2996,10 +3009,10 @@ func (s *OwnerExclusionsService) Create(ctx context.Context, params *OwnerExclus
 // Required role: viewer
 func (s *OwnerExclusionsService) Get(ctx context.Context, exclusionID string, options ...RequestOption) (*OwnerExclusion, error) {
 	return call[OwnerExclusion](ctx, s.sender, operation{
-		method:   "GET",
-		template: "/api/ownership/exclusions/{exclusion_id}",
-		ids:      []string{exclusionID},
-		answerID: "exclusion_id",
+		method:     "GET",
+		template:   "/api/ownership/exclusions/{exclusion_id}",
+		ids:        []string{exclusionID},
+		answerText: "exclusion_id",
 	}, nil, options)
 }
 
@@ -3008,11 +3021,12 @@ func (s *OwnerExclusionsService) Get(ctx context.Context, exclusionID string, op
 //
 // Required role: operator
 func (s *OwnerExclusionsService) Delete(ctx context.Context, exclusionID string, options ...RequestOption) error {
-	return s.sender.do(ctx, operation{
-		method:   "DELETE",
-		template: "/api/ownership/exclusions/{exclusion_id}",
-		ids:      []string{exclusionID},
-	}, nil, nil, options)
+	return tell(ctx, s.sender, operation{
+		method:     "DELETE",
+		template:   "/api/ownership/exclusions/{exclusion_id}",
+		ids:        []string{exclusionID},
+		answerText: "message",
+	}, nil, options)
 }
 
 // OwnerRecommendationsService is the OwnerRecommendations field of a [Client].
@@ -3420,7 +3434,7 @@ func (s *RulesService) Get(ctx context.Context, ruleID string, options ...Reques
 		method:     "GET",
 		template:   "/api/findings/details/{rule_id}",
 		ids:        []string{ruleID},
-		answerID:   "id",
+		answerText: "id",
 		takesScope: true,
 	}, nil, options)
 }
@@ -3430,10 +3444,10 @@ func (s *RulesService) Get(ctx context.Context, ruleID string, options ...Reques
 // Required role: operator
 func (s *RulesService) SetStatus(ctx context.Context, ruleID string, params *RuleSetStatusParams, options ...RequestOption) (*RuleStatus, error) {
 	return call[RuleStatus](ctx, s.sender, operation{
-		method:   "PATCH",
-		template: "/api/findings/rules/{rule_id}/status",
-		ids:      []string{ruleID},
-		answerID: "id",
+		method:     "PATCH",
+		template:   "/api/findings/rules/{rule_id}/status",
+		ids:        []string{ruleID},
+		answerText: "id",
 	}, cmp.Or(params, new(RuleSetStatusParams)), options)
 }
 
@@ -3476,10 +3490,10 @@ func (s *ScopesService) ListPage(ctx context.Context, params *ScopeListParams, o
 // Required role: admin
 func (s *ScopesService) Create(ctx context.Context, params *ScopeCreateParams, options ...RequestOption) (*Scope, error) {
 	return call[Scope](ctx, s.sender, operation{
-		method:   "POST",
-		template: "/api/scopes",
-		answerID: "scope_id",
-		takesKey: true,
+		method:     "POST",
+		template:   "/api/scopes",
+		answerText: "scope_id",
+		takesKey:   true,
 	}, cmp.Or(params, new(ScopeCreateParams)), options)
 }
 
@@ -3488,10 +3502,10 @@ func (s *ScopesService) Create(ctx context.Context, params *ScopeCreateParams, o
 // Required role: viewer
 func (s *ScopesService) Get(ctx context.Context, scopeID string, options ...RequestOption) (*Scope, error) {
 	return call[Scope](ctx, s.sender, operation{
-		method:   "GET",
-		template: "/api/scopes/{scope_id}",
-		ids:      []string{scopeID},
-		answerID: "scope_id",
+		method:     "GET",
+		template:   "/api/scopes/{scope_id}",
+		ids:        []string{scopeID},
+		answerText: "scope_id",
 	}, nil, options)
 }
 
@@ -3500,10 +3514,10 @@ func (s *ScopesService) Get(ctx context.Context, scopeID string, options ...Requ
 // Required role: admin
 func (s *ScopesService) Update(ctx context.Context, scopeID string, params *ScopeUpdateParams, options ...RequestOption) (*Scope, error) {
 	return call[Scope](ctx, s.sender, operation{
-		method:   "PATCH",
-		template: "/api/scopes/{scope_id}",
-		ids:      []string{scopeID},
-		answerID: "scope_id",
+		method:     "PATCH",
+		template:   "/api/scopes/{scope_id}",
+		ids:        []string{scopeID},
+		answerText: "scope_id",
 	}, cmp.Or(params, new(ScopeUpdateParams)), options)
 }
 
@@ -3511,11 +3525,12 @@ func (s *ScopesService) Update(ctx context.Context, scopeID string, params *Scop
 //
 // Required role: admin
 func (s *ScopesService) Delete(ctx context.Context, scopeID string, options ...RequestOption) error {
-	return s.sender.do(ctx, operation{
-		method:   "DELETE",
-		template: "/api/scopes/{scope_id}",
-		ids:      []string{scopeID},
-	}, nil, nil, options)
+	return tell(ctx, s.sender, operation{
+		method:     "DELETE",
+		template:   "/api/scopes/{scope_id}",
+		ids:        []string{scopeID},
+		answerText: "message",
+	}, nil, options)
 }
 
 // SearchService is the Search field of a [Client].
@@ -3651,6 +3666,9 @@ func (s *SettingsService) GetAnalystAgent(ctx context.Context, options ...Reques
 // UpdateAnalystAgent: Update analyst-agent configuration for the current tenant.
 //
 // Required role: admin
+//
+// It replaces the whole configuration: a field that you leave out returns to its
+// default.
 func (s *SettingsService) UpdateAnalystAgent(ctx context.Context, params *AnalystAgentSettingsParams, options ...RequestOption) (*AnalystAgentSettings, error) {
 	return call[AnalystAgentSettings](ctx, s.sender, operation{
 		method:     "PUT",
@@ -3703,6 +3721,9 @@ func (s *SettingsService) GetScans(ctx context.Context, options ...RequestOption
 // with the secrets it finds, so only admins can change it.
 //
 // Required role: admin
+//
+// It replaces the whole configuration: a field that you leave out returns to its
+// default.
 func (s *SettingsService) UpdateScans(ctx context.Context, params *ScanSettingsParams, options ...RequestOption) (*ScanSettings, error) {
 	return call[ScanSettings](ctx, s.sender, operation{
 		method:     "PUT",
@@ -3777,7 +3798,7 @@ func (s *VulnerabilitiesService) Get(ctx context.Context, cveID string, options 
 		method:     "GET",
 		template:   "/api/vulnerabilities/{cve_id}",
 		ids:        []string{cveID},
-		answerID:   "id",
+		answerText: "id",
 		takesScope: true,
 	}, nil, options)
 }
@@ -4042,10 +4063,11 @@ func (s *VulnerabilitiesService) Accept(ctx context.Context, cveID, serviceImage
 
 // EndAcceptance: End acceptance for one Vulnerability Signal. Required role: operator
 func (s *VulnerabilitiesService) EndAcceptance(ctx context.Context, cveID, serviceImage string, options ...RequestOption) error {
-	return s.sender.do(ctx, operation{
-		method:   "DELETE",
-		template: "/api/vulnerabilities/{cve_id}/acceptance",
-		ids:      []string{cveID},
-		query:    map[string]string{"service_image": serviceImage},
-	}, nil, nil, options)
+	return tell(ctx, s.sender, operation{
+		method:     "DELETE",
+		template:   "/api/vulnerabilities/{cve_id}/acceptance",
+		ids:        []string{cveID},
+		query:      map[string]string{"service_image": serviceImage},
+		answerText: "message",
+	}, nil, options)
 }

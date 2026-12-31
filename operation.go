@@ -1,7 +1,6 @@
 package subimage
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -19,15 +18,28 @@ import (
 func call[T any](ctx context.Context, s *sender, op operation, body any, options []RequestOption) (*T, error) {
 	result := new(T)
 	op.isAnswer = func(body []byte) bool {
-		if op.answerID != "" {
-			return hasField(body, op.answerID)
+		if op.answerText != "" {
+			return hasText(body, op)
 		}
-		return hasFieldOf(reflect.TypeFor[T](), body) || op.mayBeEmpty && string(bytes.TrimSpace(body)) == "{}"
+		return hasFieldOf(reflect.TypeFor[T](), body) || op.mayBeEmpty && isEmpty(body)
 	}
 	if err := s.do(ctx, op, body, result, options); err != nil {
 		return nil, err
 	}
 	return result, nil
+}
+
+// tell calls an operation that only answers with a message.
+func tell(ctx context.Context, s *sender, op operation, body any, options []RequestOption) error {
+	op.isAnswer = func(body []byte) bool { return hasText(body, op) }
+	return s.do(ctx, op, body, nil, options)
+}
+
+func hasText(body []byte, op operation) bool { return kindOf(body, op.answerText) != "" }
+
+func isEmpty(body []byte) bool {
+	var fields map[string]json.RawMessage
+	return json.Unmarshal(body, &fields) == nil && fields != nil && len(fields) == 0
 }
 
 // hasFieldOf reports whether a JSON object has a field of a struct.
@@ -105,8 +117,8 @@ func queryText(value reflect.Value) string {
 
 func isNull(raw json.RawMessage) bool { return len(raw) == 0 || string(raw) == "null" }
 
-// kindOf returns the property that names the variant of a value. It returns nothing for a
-// value without one, which is then a variant that the SDK doesn't know.
+// kindOf returns a property that is a text, such as the one that names the variant of a
+// value. It returns nothing for a value without one.
 func kindOf(raw json.RawMessage, property string) string {
 	var fields map[string]json.RawMessage
 	var kind string

@@ -102,6 +102,10 @@ func TestGeneratorStopsAtWhatNobodyDecided(t *testing.T) {
 		"answer that isn't used":       {"ThingResponse Thing\n", "ThingResponse -\n", "[types] has no type for ThingResponse, but it has the field color"},
 		"type that no longer fits":     {"id ID\n", "id ID\n[fields]\nThingResponse.thing_id ID type=int64\n", "[fields] says type=int64 for ThingResponse.thing_id, which doesn't fit the specification"},
 		"filter that isn't text":       {`[{"name": "limit"`, `[{"name": "score", "in": "query", "schema": {"type": "number"}}, {"name": "limit"`, "doesn't support list_things.score, a query parameter of the type float64"},
+		"filter that is an object":     {`[{"name": "limit"`, `[{"name": "labels", "in": "query", "schema": {"type": "object", "additionalProperties": {"type": "string"}}}, {"name": "limit"`, "doesn't support list_things.labels, a query parameter of the type map[string]string"},
+		"unknown keyword in a map":     {`"thing_id": {"type": "string"}`, `"thing_id": {"type": "object", "additionalProperties": {"not": {}}}`, `unknown field "not"`},
+		"unknown keyword in a filter":  {`"maximum": 50`, `"not": {}, "maximum": 50`, `can't read a parameter, a request, or a response: json: unknown field "not"`},
+		"message that can be missing":  {"ThingResponse Thing\n", "ThingResponse -\n", "[types] has no type for ThingResponse, but it doesn't always have a message"},
 		"note that nothing uses":       {"id ID\n", "id ID\n[notes]\nget_thing Read it.\n", "names.txt has the note get_thing"},
 		"secret that isn't marked":     {`"thing_id": {"type": "string"}`, `"thing_id": {"type": "string"}, "signing_secret": {"type": "string"}`, "ThingResponse.signing_secret looks like a secret"},
 		"list named like an item":      {"Things.List ", "Things.Get ", "[types] says Page for the schema ThingsResponse, which needs a type"},
@@ -124,6 +128,60 @@ func TestGeneratorStopsAtWhatNobodyDecided(t *testing.T) {
 	}
 }
 
+// A filter is a pointer if its zero value isn't what the API uses without it.
+func TestTypeOfAFilter(t *testing.T) {
+	for schema, want := range map[string]string{
+		`{"type": "integer"}`:                               "*int",
+		`{"type": "integer", "minimum": 0}`:                 "*int",
+		`{"type": "integer", "minimum": -1, "default": -1}`: "*int",
+		`{"type": "integer", "minimum": 0, "default": 0}`:   "int",
+		`{"type": "integer", "minimum": 1}`:                 "int",
+		`{"type": "boolean"}`:                               "*bool",
+		`{"type": "string"}`:                                "string",
+		`{"type": "array", "items": {"type": "boolean"}}`:   "[]bool",
+		`{"type": "array", "items": {"type": "integer"}}`:   "[]int",
+	} {
+		directory := t.TempDir()
+		specFile, namesFile := filepath.Join(directory, "spec.json"), filepath.Join(directory, "names.txt")
+		spec := strings.Replace(smallSpec, `[{"name": "limit"`, `[{"name": "size", "in": "query", "schema": `+schema+`}, {"name": "limit"`, 1)
+		for path, content := range map[string]string{specFile: spec, namesFile: smallNames} {
+			if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+
+		if err := run(specFile, namesFile, directory); err != nil {
+			t.Fatal(err)
+		}
+
+		if code := strings.Join(strings.Fields(read(t, filepath.Join(directory, "services.gen.go"))), " "); !strings.Contains(code, "Size "+want+" `query") {
+			t.Errorf("%s isn't a field of the type %s", schema, want)
+		}
+	}
+}
+
+func TestRenamedArgumentKeepsItsPlaceInThePath(t *testing.T) {
+	directory := t.TempDir()
+	specFile, namesFile := filepath.Join(directory, "spec.json"), filepath.Join(directory, "names.txt")
+	spec := strings.NewReplacer(
+		`"/api/things/{thing_id}"`, `"/api/things/{thing_id}/parts/{part_id}"`,
+		`[{"name": "thing_id"`, `[{"name": "part_id", "in": "path", "required": true, "schema": {"type": "string"}}, {"name": "thing_id"`,
+	).Replace(smallSpec)
+	for path, content := range map[string]string{specFile: spec, namesFile: smallNames + "[fields]\nupdate_thing.part_id piece\n"} {
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if err := run(specFile, namesFile, directory); err != nil {
+		t.Fatal(err)
+	}
+
+	if code := read(t, filepath.Join(directory, "services.gen.go")); !strings.Contains(code, "thingID, piece string") {
+		t.Error("the arguments don't have the order of the path")
+	}
+}
+
 func TestGeneratorReportsAllProblemsAtOnce(t *testing.T) {
 	names := strings.Replace(smallNames, "Color ThingResponse.color\n", "", 1)
 	names = strings.Replace(names, "ThingPatch.note yes\n", "", 1)
@@ -139,6 +197,7 @@ func TestNamesThatCannotBeRead(t *testing.T) {
 	for line, want := range map[string]string{
 		"[types]\nThing":            "line 2: a line has at least two words",
 		"[types]\nA B\nA C":         "line 3: the type A is there twice",
+		"[fields]\nA.b C type":      "line 2: the option type needs a value",
 		"[nullable]\nA.b maybe":     "line 2: the answer is yes or no",
 		"[operations]\nA.B c d":     `line 2: unknown option "d"`,
 		"[operations]\nThings list": "line 2: a method has the form SERVICE.METHOD",

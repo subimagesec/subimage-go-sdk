@@ -86,27 +86,38 @@ type schema struct {
 	Sunset    any `json:"x-sunset"`
 }
 
-func parseSpec(raw []byte) (*specification, error) {
-	var spec specification
-	if err := json.Unmarshal(raw, &spec); err != nil {
-		return nil, err
+// UnmarshalJSON refuses a keyword that the generator doesn't know, at any depth.
+func (s *schema) UnmarshalJSON(raw []byte) error {
+	type plain schema
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode((*plain)(s)); err != nil {
+		return err
 	}
-	// Only the schemas are read strictly. The rest of the document has keywords that
-	// don't matter here.
-	var strict struct {
+	if bytes.HasPrefix(s.AdditionalProperties, []byte("{")) {
+		return json.Unmarshal(s.AdditionalProperties, new(schema))
+	}
+	return nil
+}
+
+func parseSpec(raw []byte) (*specification, error) {
+	// This is only for the name in the error.
+	var named struct {
 		Components struct {
 			Schemas map[string]json.RawMessage `json:"schemas"`
 		} `json:"components"`
 	}
-	if err := json.Unmarshal(raw, &strict); err != nil {
+	if err := json.Unmarshal(raw, &named); err != nil {
 		return nil, err
 	}
-	for _, name := range sortedKeys(strict.Components.Schemas) {
-		decoder := json.NewDecoder(bytes.NewReader(strict.Components.Schemas[name]))
-		decoder.DisallowUnknownFields()
-		if err := decoder.Decode(new(schema)); err != nil {
+	for _, name := range sortedKeys(named.Components.Schemas) {
+		if err := json.Unmarshal(named.Components.Schemas[name], new(schema)); err != nil {
 			return nil, fmt.Errorf("the generator can't read the schema %s: %w", name, err)
 		}
+	}
+	var spec specification
+	if err := json.Unmarshal(raw, &spec); err != nil {
+		return nil, fmt.Errorf("the generator can't read a parameter, a request, or a response: %w", err)
 	}
 	return &spec, nil
 }
