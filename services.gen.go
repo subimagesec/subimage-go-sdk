@@ -1082,7 +1082,8 @@ func (s *CustomRulesService) Get(ctx context.Context, ruleID string, options ...
 //
 // Required role: operator
 //
-// It replaces the whole rule: a field that you leave out returns to its default.
+// It replaces the whole rule: an optional field that you leave out returns to its
+// default.
 func (s *CustomRulesService) Update(ctx context.Context, ruleID string, params *CustomRuleParams, options ...RequestOption) (*CustomRule, error) {
 	return call[CustomRule](ctx, s.sender, operation{
 		method:     "PUT",

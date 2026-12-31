@@ -297,7 +297,7 @@ func TestEmptySecretIsSentAndAMissingOneIsNot(t *testing.T) {
 func TestErrorDropsASecretThatTheAPIRepeats(t *testing.T) {
 	inTime(t, func(t *testing.T) {
 		tenant := newTenant(t, answer(422, `{"success":false,"error":"validation_error","message":"`+testSecret+` or 42 is wrong","details":{
-			"errors":[{"loc":["body","secret"],"msg":"Not a key: `+testSecret+`"}],"tried":[{"`+testSecret+`":"`+testSecret+`"}],"size":9007199254740993}}`))
+			"errors":[{"loc":["body","secret"],"msg":"Not a key: `+testSecret+`"}],"replacement":"/api/`+testSecret+`","tried":[{"`+testSecret+`":"`+testSecret+`"}],"size":9007199254740993}}`))
 		params := &subimage.CredentialCreateParams{Secret: subimage.SecretFields{"key": subimage.NewSecret(testSecret), "part": subimage.NewSecret(testSecret[:5]), "short": subimage.NewSecret("42"), "empty": subimage.NewSecret("")}}
 
 		_, err := tenant.client(t).Credentials.Create(t.Context(), params)
@@ -305,7 +305,11 @@ func TestErrorDropsASecretThatTheAPIRepeats(t *testing.T) {
 		if want := "[redacted] or [redacted] is wrong (HTTP 422, validation_error)\n- body.secret: Not a key: [redacted]"; err == nil || err.Error() != want {
 			t.Errorf("error = %v, want %s", err, want)
 		}
-		if refusal, _ := errors.AsType[*subimage.Error](err); strings.Contains(string(refusal.Details), testSecret) || !strings.Contains(string(refusal.Details), `"size":9007199254740993,"tried":[{"[redacted]":"[redacted]"}]`) {
+		refusal, _ := errors.AsType[*subimage.Error](err)
+		if refusal.Replacement != "/api/[redacted]" {
+			t.Errorf("replacement = %s, want no secret", refusal.Replacement)
+		}
+		if strings.Contains(string(refusal.Details), testSecret) || !strings.Contains(string(refusal.Details), `"size":9007199254740993,"tried":[{"[redacted]":"[redacted]"}]`) {
 			t.Errorf("details = %s, want no secret", refusal.Details)
 		}
 	})
