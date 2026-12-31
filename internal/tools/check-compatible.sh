@@ -3,7 +3,7 @@
 # doesn't fail because of a break, because a minor version can have one until version 1.0.
 set -euo pipefail
 
-apidiff=(go run golang.org/x/exp/cmd/apidiff@v0.0.0-20261221221335-b60be12c2001)
+apidiff=("${GO:-go}" run golang.org/x/exp/cmd/apidiff@v0.0.0-20261221221335-b60be12c2001)
 
 if ! tag=$(git describe --tags --abbrev=0 --match 'v*' --exclude '*-*' 2>/dev/null); then
   echo "There is no release yet."

@@ -28,7 +28,7 @@ check-spec:
 
 # Lists what breaks programs that use the latest release.
 check-compatible:
-	@bash internal/tools/check-compatible.sh
+	@GO="$(GO)" bash internal/tools/check-compatible.sh
 
 generate:
 	$(GO) run ./internal/tools/generate

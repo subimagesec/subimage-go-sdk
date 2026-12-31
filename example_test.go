@@ -211,7 +211,8 @@ func ExampleWithMaxRetries() {
 	}
 }
 
-// Do reaches an operation, or a field, that this version of the SDK doesn't have.
+// Do calls any path of the API, also one that this version of the SDK has no method for.
+// This path has one, [subimage.IssuesService.Count], so you can compare the two.
 func ExampleClient_Do() {
 	client, err := subimage.NewClientFromEnv()
 	if err != nil {
