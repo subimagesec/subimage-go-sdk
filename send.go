@@ -16,6 +16,7 @@ import (
 	"net/url"
 	"reflect"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -46,6 +47,9 @@ type operation struct {
 	params any
 	// accept is the media type of the answer, if it isn't JSON.
 	accept string
+	// textErrors are the statuses of the errors that the API sends as plain text. The
+	// others are JSON.
+	textErrors []int
 	// isAnswer tells the answer of the API from other JSON, such as {"status": "ok"},
 	// which would look like an item with empty fields. The result has the answer by then.
 	isAnswer func(body []byte) bool
@@ -233,7 +237,12 @@ func (s *sender) send(ctx context.Context, op operation, header http.Header, bod
 	if accepted && op.canRead(mediaType, content) {
 		return &answer{response.StatusCode, content}, nil
 	}
-	refusal := newError(response, content, op.secrets)
+	var refusal *Error
+	if text := strings.TrimSpace(string(content)); text != "" && mediaType == "text/plain" && slices.Contains(op.textErrors, response.StatusCode) {
+		refusal = &Error{StatusCode: response.StatusCode, Message: redact(text, op.secrets), isText: true}
+	} else {
+		refusal = newError(response, content, op.secrets)
+	}
 	if response.StatusCode < 400 || response.StatusCode >= 500 || refusal.isAboutAnEarlierTry() {
 		return nil, op.failedAfterSending(refusal)
 	}

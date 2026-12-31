@@ -2,9 +2,13 @@ package main
 
 import (
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 )
+
+// oneStatus leaves out a range, such as 4XX.
+var oneStatus = regexp.MustCompile(`^[1-5][0-9]{2}$`)
 
 // call is one method with what the specification says about its operation.
 type call struct {
@@ -17,6 +21,8 @@ type call struct {
 	paramsAre string // What the type of params is, or empty without params.
 	response  *schema
 	accept    string
+	// textErrors are the statuses of the errors that are plain text.
+	textErrors []string
 	// answerText is a text that is always in the response: the ID of an item, or a message.
 	answerText string
 	// mayBeEmpty is for a response without a field that is always there.
@@ -135,6 +141,12 @@ func (g *generator) describe(m *method, o *operation) *call {
 
 	for _, status := range sortedKeys(o.Responses) {
 		if !strings.HasPrefix(status, "2") {
+			if _, ok := o.Responses[status].Content["text/plain"]; ok {
+				if !oneStatus.MatchString(status) {
+					g.fail("the generator doesn't support the response %s of %s, which is a text", status, m.operationID)
+				}
+				c.textErrors = append(c.textErrors, status)
+			}
 			continue
 		}
 		content := o.Responses[status].Content
@@ -256,6 +268,9 @@ func (c *call) literal() string {
 	}
 	if c.accept != "application/json" {
 		fmt.Fprintf(&out, "accept: %q,\n", c.accept)
+	}
+	if len(c.textErrors) > 0 {
+		fmt.Fprintf(&out, "textErrors: []int{%s},\n", strings.Join(c.textErrors, ", "))
 	}
 	if c.reads {
 		out.WriteString("onlyReads: true,\n")
